@@ -1,0 +1,143 @@
+import { getHistoricalPrices, getQuote } from "./yahooFinance";
+import { getRate } from "./forex";
+import { atr } from "./analytics/indicators";
+import { mapLimit, CONCURRENCY } from "./scanUtils";
+
+const ATR_MULT = 2; // 2x ATR(14) stop assumption
+const CORR_WINDOW = 90; // trading days for correlation
+
+export interface HeatRow {
+  ticker: string;
+  shares: number;
+  /** Currency of `price`, `atr` and `stop`: the one the share trades in ("GBp" = pence). */
+  currency: string;
+  price: number;
+  atr: number | null;
+  stop: number | null; // 2x ATR below price (long assumption)
+  risk: number | null; // shares * (price - stop), in the base currency
+  riskPct: number | null; // % of total portfolio value
+}
+
+export interface PortfolioRisk {
+  /** Currency of `totalValue` and every `risk`. */
+  baseCurrency: string;
+  /** Tickers left out of the totals because their currency has no rate right now. */
+  excluded: string[];
+  totalValue: number;
+  totalHeatPct: number;
+  rows: HeatRow[];
+  correlation: { tickers: string[]; matrix: (number | null)[][] };
+}
+
+const lastNum = (s: (number | null)[]): number | null => {
+  for (let i = s.length - 1; i >= 0; i--) if (s[i] != null) return s[i] as number;
+  return null;
+};
+
+function pearson(a: number[], b: number[]): number | null {
+  const n = Math.min(a.length, b.length);
+  if (n < 5) return null;
+  const x = a.slice(-n);
+  const y = b.slice(-n);
+  const mx = x.reduce((s, v) => s + v, 0) / n;
+  const my = y.reduce((s, v) => s + v, 0) / n;
+  let cov = 0;
+  let vx = 0;
+  let vy = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = x[i] - mx;
+    const dy = y[i] - my;
+    cov += dx * dy;
+    vx += dx * dx;
+    vy += dy * dy;
+  }
+  if (vx === 0 || vy === 0) return null;
+  return cov / Math.sqrt(vx * vy);
+}
+
+export async function computePortfolioRisk(
+  holdings: { ticker: string; shares: number }[],
+  base: string,
+): Promise<PortfolioRisk> {
+  const tickers = holdings.map((h) => h.ticker);
+  const hist = new Map<
+    string,
+    { closes: number[]; atr: number | null; price: number; currency: string; rate: number | null }
+  >();
+
+  await mapLimit(tickers, CONCURRENCY, async (t) => {
+    try {
+      const bars = await getHistoricalPrices(t, "1y");
+      const closes = bars.map((b) => b.close).filter((c) => c > 0);
+      if (closes.length === 0) return;
+      const a = lastNum(
+        atr(
+          bars.map((b) => b.high),
+          bars.map((b) => b.low),
+          bars.map((b) => b.close),
+          14,
+        ),
+      );
+      const currency = (await getQuote(t))?.currency || "USD";
+      hist.set(t, { closes, atr: a, price: closes[closes.length - 1], currency, rate: await getRate(currency, base) });
+    } catch {
+      /* skip */
+    }
+  });
+
+  // Heat rows
+  let totalValue = 0;
+  let totalRisk = 0;
+  const excluded: string[] = [];
+  const rowsRaw = holdings.map((h) => {
+    const d = hist.get(h.ticker);
+    const price = d?.price ?? 0;
+    // Dollars, euros and pence are never added up as if they were the same: no rate, not in the total.
+    const rate = d?.rate ?? null;
+    if (d && rate === null) excluded.push(h.ticker);
+    totalValue += price * h.shares * (rate ?? 0);
+    const a = d?.atr ?? null;
+    const stop = a != null && price > 0 ? price - ATR_MULT * a : null;
+    const risk = stop != null && rate !== null ? h.shares * (price - stop) * rate : null;
+    if (risk != null) totalRisk += risk;
+    return { ticker: h.ticker, shares: h.shares, currency: d?.currency ?? base, price, atr: a, stop, risk };
+  });
+
+  const rows: HeatRow[] = rowsRaw
+    .map((r) => ({
+      ...r,
+      riskPct:
+        r.risk != null && totalValue > 0
+          ? (r.risk / totalValue) * 100
+          : null,
+    }))
+    .sort((a, b) => (b.risk ?? 0) - (a.risk ?? 0));
+
+  const totalHeatPct = totalValue > 0 ? (totalRisk / totalValue) * 100 : 0;
+
+  // Correlation matrix of daily returns over the recent window.
+  const returns = new Map<string, number[]>();
+  for (const t of tickers) {
+    const closes = hist.get(t)?.closes ?? [];
+    const slice = closes.slice(-(CORR_WINDOW + 1));
+    const r: number[] = [];
+    for (let i = 1; i < slice.length; i++) r.push(slice[i] / slice[i - 1] - 1);
+    returns.set(t, r);
+  }
+  const matrix = tickers.map((ti) =>
+    tickers.map((tj) => {
+      if (ti === tj) return 1;
+      const r = pearson(returns.get(ti) ?? [], returns.get(tj) ?? []);
+      return r == null ? null : Math.round(r * 100) / 100;
+    }),
+  );
+
+  return {
+    baseCurrency: base,
+    excluded,
+    totalValue,
+    totalHeatPct,
+    rows,
+    correlation: { tickers, matrix },
+  };
+}

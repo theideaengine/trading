@@ -1,0 +1,144 @@
+# Start:  docker compose up -d      then open http://localhost:3173
+# Stop:   docker compose down       (your data stays; "down -v" deletes it)
+#
+# Nothing has to be filled in. The "secrets" container makes the passwords once, keeps them in a Docker volume and
+# gives each service a volume with only the ones it needs.
+# Only the app is reachable, and only from this computer. Optional settings (market data key, broker keys, AI): see .env.example.
+name: trading-desk
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+x-locked: &locked
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  secrets:
+    <<: *locked
+    image: &pg postgres:16.16-alpine@sha256:0adbf25a9e96d38823bb813f3ac0ed41fadb665c88f1df7fe6dbfb060cbdc106
+    entrypoint: ["sh", "/secrets.sh"]
+    network_mode: none
+    volumes:
+      - secrets:/run/tradingdesk
+      - db_secrets:/run/share/db
+      - migrate_secrets:/run/share/migrate
+      - redis_secrets:/run/share/redis
+      - app_secrets:/run/share/app
+      - ./docker/secrets.sh:/secrets.sh:ro
+
+  db:
+    <<: *locked
+    image: *pg
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_DB: trading_db
+      POSTGRES_PASSWORD_FILE: /run/tradingdesk/postgres_password
+    volumes:
+      - data:/var/lib/postgresql/data
+      - db_secrets:/run/tradingdesk:ro
+      - ./database/init-app-user.sh:/docker-entrypoint-initdb.d/init-app-user.sh:ro
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1 -d trading_db"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  redis:
+    <<: *locked
+    image: redis:8.12.2-alpine@sha256:1393c3a0ca1888254b6129002eec13320610ba7ca96932c8681d2ecf0cfd4740
+    restart: unless-stopped
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    # The image's own start script gives /data to the redis user and drops root; the shell around it
+    # only reads the password.
+    command:
+      - sh
+      - -c
+      - exec docker-entrypoint.sh redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass "$$(cat /run/tradingdesk/redis_password)"
+    volumes:
+      - redis-data:/data
+      - redis_secrets:/run/tradingdesk:ro
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    mem_limit: 256m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/tradingdesk/redis_password) redis-cli ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  migrate:
+    <<: *locked
+    build: { context: ., target: migrator }
+    depends_on:
+      db: { condition: service_healthy }
+    volumes:
+      - migrate_secrets:/run/tradingdesk:ro
+    mem_limit: 1g
+    pids_limit: 200
+    logging: *logging
+
+  app:
+    <<: *locked
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-3173}:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      ALLOWED_HOSTS: "localhost:${PORT:-3173},127.0.0.1:${PORT:-3173},127.0.0.1:3000,${EXTRA_ALLOWED_HOSTS:-}"
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-}
+      # Everything below is optional. Empty = that feature is off and says so in the app.
+      FMP_API_KEY: ${FMP_API_KEY:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      SEC_EDGAR_USER_AGENT: ${SEC_EDGAR_USER_AGENT:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-off}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      TRADING212_API_KEY: ${TRADING212_API_KEY:-}
+      TRADING212_API_SECRET: ${TRADING212_API_SECRET:-}
+      IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
+      IBKR_FLEX_QUERY_ID: ${IBKR_FLEX_QUERY_ID:-}
+      BROKER_SYNC_OWNER_ID: ${BROKER_SYNC_OWNER_ID:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+      RETENTION_MONTHS: ${RETENTION_MONTHS:-12}
+      APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - app_secrets:/run/tradingdesk:ro
+      - journal:/app/data/journal
+    read_only: true
+    tmpfs: ["/tmp:size=100m", "/app/.next/cache:size=200m,uid=1001,gid=1001"]
+    mem_limit: 2g
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    logging: *logging
+
+volumes:
+  data:
+  redis-data:
+  secrets:
+  journal:
+  db_secrets:
+  migrate_secrets:
+  redis_secrets:
+  app_secrets:

@@ -1,0 +1,27 @@
+node_modules
+.next
+.git
+.gitignore
+*.md
+.env*
+docker-compose*.yml
+.dockerignore
+Dockerfile
+.vscode
+tests
+__tests__
+*.test.ts
+*.spec.ts
+.eslintrc*
+.prettierrc*
+
+# Dumps and backups never enter the build context
+backups/
+**/backups/
+*.dump
+*.sql.gz
+backup.sql
+secrets/
+*.bak*
+*.tsbuildinfo
+journal-backup/

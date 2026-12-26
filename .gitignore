@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env
+.env.local
+*.log
+dist/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts.bak
+
+# Backups and dumps stay outside the repository
+backups/
+*.dump
+*.sql.gz
+backup.sql
+journal-backup/

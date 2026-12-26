@@ -1,0 +1,446 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  DEMO
+}
+
+model User {
+  id           String      @id @default(uuid())
+  email        String      @unique
+  passwordHash String      @map("password_hash")
+  name         String?
+  /// Currency of every total and history figure of this user (USD, EUR or GBP).
+  baseCurrency String      @default("EUR") @map("base_currency")
+  role         UserRole    @default(USER)
+  isActive     Boolean     @default(true) @map("is_active")
+  lastLoginAt  DateTime?   @map("last_login_at")
+  /// Consecutive failed logins; reset on success.
+  failedLoginAttempts Int    @default(0) @map("failed_login_attempts")
+  /// Set when the account trips the lockout threshold.
+  lockedUntil  DateTime?   @map("locked_until")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  sessions     Session[]
+  watchlists   Watchlist[]
+  portfolios   Portfolio[]
+  aiChats      AIChat[]
+  alerts       Alert[]
+  lessonProgress LessonProgress[]
+
+  @@map("users")
+}
+
+model LessonProgress {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  lessonSlug  String    @map("lesson_slug")
+  status      String    @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED
+  bestScore   Int?      @map("best_score") // best quiz score in percent
+  attempts    Int       @default(0)
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonSlug])
+  @@index([userId])
+  @@map("lesson_progress")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  userAgent String?  @map("user_agent")
+  ipAddress String?  @map("ip_address")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Watchlist {
+  id        String          @id @default(uuid())
+  userId    String          @map("user_id")
+  name      String
+  items     WatchlistItem[]
+  createdAt DateTime        @default(now()) @map("created_at")
+  updatedAt DateTime        @updatedAt @map("updated_at")
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("watchlists")
+}
+
+model WatchlistItem {
+  id          String    @id @default(uuid())
+  watchlistId String    @map("watchlist_id")
+  ticker      String
+  notes       String?
+  targetPrice Decimal? @db.Decimal(20, 8) @map("target_price")
+  addedAt     DateTime  @default(now()) @map("added_at")
+  watchlist   Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+
+  @@unique([watchlistId, ticker])
+  @@map("watchlist_items")
+}
+
+model Portfolio {
+  id              String     @id @default(uuid())
+  userId          String     @map("user_id")
+  name            String
+  broker          String
+  source          String?    // "IBKR", "T212", "CSV"
+  sourceAccountId String?    @map("source_account_id")
+  baseCurrency    String     @default("EUR") @map("base_currency")
+  targetAllocations Json?    @map("target_allocations")
+  // Account-level numbers for manual (broker="manual") portfolios that mirror a
+  // broker screen — e.g. a T212 CFD or IBKR account. Null for imported books.
+  cash            Decimal? @db.Decimal(20, 4)
+  accountValue    Decimal? @db.Decimal(20, 4) @map("account_value")
+  marginUsed      Decimal? @db.Decimal(20, 4) @map("margin_used")
+  healthPct       Float?     @map("health_pct")
+  // Net contributions (deposits − withdrawals) into the account. Lets the app
+  // show TRUE return = accountValue − netDeposits, not just realized lots.
+  netDeposits     Decimal? @db.Decimal(20, 4) @map("net_deposits")
+  // Overnight financing / interest paid on CFD/margin positions over the tracked
+  // period (signed — negative = cost). Informational; the closed-leg portion is
+  // also captured in lots, so do NOT add this into trueReturn.
+  interestPaid    Decimal? @db.Decimal(20, 4) @map("interest_paid")
+  // Currency for the account-level numbers above (the broker account's own
+  // currency), which can differ from how positions are displayed — e.g. an IBKR
+  // account in EUR holding USD stock. Falls back to baseCurrency when null.
+  accountCurrency String?    @map("account_currency")
+  positions       Position[]
+  trades          Trade[]
+  dividends       Dividend[]
+  lots         Lot[]
+  snapshots       PortfolioSnapshot[]
+  journalEntries  JournalEntry[]
+  cashFlows       CashFlow[]
+  importBatches   ImportBatch[]
+  importedAt      DateTime?  @map("imported_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("portfolios")
+}
+
+model Position {
+  id            String    @id @default(uuid())
+  portfolioId   String    @map("portfolio_id")
+  ticker        String
+  shares        Decimal @db.Decimal(24, 8)
+  avgCost       Decimal @db.Decimal(20, 8) @map("avg_cost")
+  currency      String    @default("EUR")
+  currentPrice  Decimal? @db.Decimal(20, 8) @map("current_price")
+  marketValue   Decimal? @db.Decimal(20, 8) @map("market_value")
+  unrealizedPnl Decimal? @db.Decimal(20, 8) @map("unrealized_pnl")
+  sector        String?
+  industry      String?
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, ticker])
+  @@map("positions")
+}
+
+model Trade {
+  id          String    @id @default(uuid())
+  portfolioId String    @map("portfolio_id")
+  ticker      String
+  side        String
+  shares      Decimal @db.Decimal(24, 8)
+  price       Decimal @db.Decimal(20, 8)
+  fees        Decimal @db.Decimal(20, 4) @default(0)
+  currency    String    @default("EUR")
+  executedAt  DateTime  @map("executed_at")
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId])
+  @@map("trades")
+}
+
+model Dividend {
+  id            String    @id @default(uuid())
+  portfolioId   String    @map("portfolio_id")
+  ticker        String
+  exDate        DateTime  @map("ex_date")
+  payDate       DateTime? @map("pay_date")
+  shares        Decimal @db.Decimal(24, 8)
+  grossRate     Decimal @db.Decimal(20, 8) @map("gross_rate")
+  grossAmount   Decimal @db.Decimal(20, 4) @map("gross_amount")
+  withholdingTax Decimal @db.Decimal(20, 4) @default(0) @map("withholding_tax")
+  netAmount     Decimal @db.Decimal(20, 4) @map("net_amount")
+  currency      String    @default("USD")
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([portfolioId])
+  @@map("dividends")
+}
+
+model Lot {
+  id           String    @id @default(cuid())
+  portfolioId  String    @map("portfolio_id")
+  ticker       String
+  openDate     DateTime  @map("open_date")
+  shares       Decimal @db.Decimal(24, 8)
+  costBasis    Decimal @db.Decimal(20, 8) @map("cost_basis")
+  fees         Decimal @db.Decimal(20, 4) @default(0)
+  closeDate    DateTime? @map("close_date")
+  closePrice   Decimal? @db.Decimal(20, 8) @map("close_price")
+  closeFees    Decimal? @db.Decimal(20, 4) @default(0) @map("close_fees")
+  realizedGain Decimal? @db.Decimal(20, 4) @map("realized_gain")
+  method       String    @default("FIFO")
+  status       String    @default("OPEN")
+  currency     String    @default("EUR")
+  tradeId      String?   @map("trade_id")
+  closeTradeId String?   @map("close_trade_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId, ticker])
+  @@index([status])
+  @@map("lots")
+}
+
+model PortfolioSnapshot {
+  id          String   @id @default(uuid())
+  portfolioId String   @map("portfolio_id")
+  date        DateTime @db.Date
+  totalValue  Decimal @db.Decimal(20, 4) @map("total_value")
+  totalCost   Decimal @db.Decimal(20, 4) @map("total_cost")
+  cashFlow    Decimal @db.Decimal(20, 4) @default(0) @map("cash_flow")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, date])
+  @@map("portfolio_snapshots")
+}
+
+model AIChat {
+  id        String      @id @default(uuid())
+  userId    String      @map("user_id")
+  title     String?
+  messages  AIMessage[]
+  createdAt DateTime    @default(now()) @map("created_at")
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("ai_chats")
+}
+
+model AIMessage {
+  id        String   @id @default(uuid())
+  chatId    String   @map("chat_id")
+  role      String
+  content   String
+  ticker    String?
+  persona   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  chat      AIChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId])
+  @@map("ai_messages")
+}
+
+model Alert {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker          String
+  condition       String    // PRICE_ABOVE, PRICE_BELOW, PCT_CHANGE_UP, PCT_CHANGE_DOWN, PORTFOLIO_VALUE_ABOVE, PORTFOLIO_VALUE_BELOW
+  threshold       Float
+  isActive        Boolean   @default(true) @map("is_active")
+  triggered       Boolean   @default(false)
+  triggeredAt     DateTime? @map("triggered_at")
+  lastCheckedAt   DateTime? @map("last_checked_at")
+  cooldownMinutes Int       @default(60) @map("cooldown_minutes")
+  notifyTelegram  Boolean   @default(true) @map("notify_telegram")
+  notifyInApp     Boolean   @default(true) @map("notify_in_app")
+  notes           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([isActive, triggered])
+  @@map("alerts")
+}
+
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  fromCcy   String   @map("from_ccy")
+  toCcy     String   @map("to_ccy")
+  rate      Float
+  source    String   @default("yahoo")
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@unique([fromCcy, toCcy])
+  @@map("exchange_rates")
+}
+
+// ─── Risk views: /risk-sheet, /stress, /exposure, /events ─────────────────
+// No relations to User on purpose: these tables hold shared market data or are
+// scoped by user id in code.
+
+/// Daily price history for the risk views (Yahoo chart, interval 1d).
+/// `close`/`adjclose` are in `currency` AFTER the GBp→GBP /100 fix.
+model PriceDaily {
+  ticker   String
+  date     DateTime @db.Date
+  close    Float
+  adjclose Float?
+  /// Daily high and low (NULL when the source gave none).
+  high     Float?
+  low      Float?
+  currency String
+
+  @@id([ticker, date])
+  @@map("price_daily")
+}
+
+/// Fetch bookkeeping per symbol in PriceDaily (first/last date, data-quality
+/// notes such as trimmed bad ticks, last error).
+model PriceSeries {
+  ticker      String    @id
+  currency    String?
+  firstDate   DateTime? @map("first_date") @db.Date
+  lastDate    DateTime? @map("last_date") @db.Date
+  rows        Int       @default(0)
+  notes       Json      @default("[]")
+  error       String?
+  refreshedAt DateTime  @default(now()) @map("refreshed_at")
+
+  @@map("price_series")
+}
+
+/// ECB euro reference rates: units of `currency` per 1 EUR, per TARGET day.
+model FxDailyEcb {
+  currency String
+  date     DateTime @db.Date
+  perEur   Float    @map("per_eur")
+
+  @@id([currency, date])
+  @@map("fx_daily_ecb")
+}
+
+/// User-defined hypothetical stress scenarios: shocks = { [sleeve]: pct }.
+model StressScenario {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  name      String
+  shocks    Json     @default("{}")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("stress_scenarios")
+}
+
+/// ETF look-through from Yahoo quoteSummary topHoldings. kind = "holding"
+/// (top-10 issuer, weight = fraction of the fund) or "sector".
+model EtfLookthrough {
+  etf     String
+  kind    String
+  holding String
+  name    String?
+  weight  Float
+  asOf    DateTime @map("as_of")
+
+  @@id([etf, kind, holding])
+  @@map("etf_lookthrough")
+}
+
+/// Cached Yahoo calendarEvents + past earnings dates per symbol.
+model EventCache {
+  ticker    String   @id
+  payload   Json
+  fetchedAt DateTime @default(now()) @map("fetched_at")
+
+  @@map("event_cache")
+}
+
+// ─── Journal, cash flows, statement imports ────────────────────────────────
+
+/// Plan + notes for one journal round-trip. Matched to a rebuilt FIFO round-trip by
+/// the signature (portfolio, ticker, entry date, direction); scoped by user_id.
+model JournalEntry {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  portfolioId   String    @map("portfolio_id")
+  ticker        String
+  entryDate     DateTime  @map("entry_date")
+  exitDate      DateTime? @map("exit_date")
+  direction     String // long | short
+  plannedStop   Decimal? @db.Decimal(20, 8) @map("planned_stop")
+  plannedTarget Decimal? @db.Decimal(20, 8) @map("planned_target")
+  tags          String[]  @default([])
+  notes         String?
+  /// File name inside the journal volume (/app/data/journal), never a public path.
+  screenshot    String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, ticker, entryDate, direction], map: "journal_entries_signature_key")
+  @@index([userId])
+  @@map("journal_entries")
+}
+
+/// External cash flow into (+) or out of (−) a book, in the owner's base currency — XIRR + chain-linked TWR.
+model CashFlow {
+  id          String   @id @default(cuid())
+  portfolioId String   @map("portfolio_id")
+  date        DateTime @db.Date
+  amount      Decimal @db.Decimal(20, 4) @map("amount")
+  source      String   @default("manual") // manual | ibkr | t212
+  externalId  String?  @unique @map("external_id")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioId, date])
+  @@map("cash_flows")
+}
+
+/// One uploaded broker statement PDF for a hand-kept (broker="manual") book —
+/// extracted + verified preview rows; the PDF and its text are never stored.
+model ImportBatch {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  portfolioId String    @map("portfolio_id")
+  fileSha256  String    @unique @map("file_sha256")
+  fileName    String?   @map("file_name")
+  status      String    @default("processing") // processing | ready | confirming (inside the confirm transaction only) | failed | confirmed
+  rows        Json      @default("[]")
+  error       String?
+  pages       Int       @default(0)
+  chunksTotal Int       @default(0) @map("chunks_total")
+  chunksDone  Int       @default(0) @map("chunks_done")
+  confirmedAt DateTime? @map("confirmed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([portfolioId])
+  @@map("import_batches")
+}

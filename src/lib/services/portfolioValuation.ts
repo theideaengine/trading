@@ -1,0 +1,374 @@
+/* Portfolio valuation — pure, no I/O (quotes and FX rates are passed in).
+ *
+ * Rules:
+ *  - A MANUAL portfolio (broker="manual", a hand-kept mirror of a broker
+ *    screen) is worth its recorded accountValue. Its positions are holdings /
+ *    exposure: for a CFD row, shares × price is the NOTIONAL, never the
+ *    account's value, so positions never add up to a manual book's value.
+ *  - An imported/live portfolio is worth the sum of its positions at the live
+ *    quote.
+ *  - Every amount is converted to the totals currency (the user's base currency)
+ *    before any cross-portfolio sum. A row
+ *    whose currency has no FX rate is EXCLUDED from the totals and reported —
+ *    never added in its native currency, never assumed to be 1.0.
+ */
+
+import type { RateFn } from "./fxUnits";
+
+/** Totals currency when the caller does not name one: what every installation used before the base currency became a choice. */
+export const TOTALS_CURRENCY = "EUR";
+
+export interface QuoteInput {
+  price: number;
+  change: number;
+  changePercent: number;
+  currency: string;
+}
+
+export interface PositionInput {
+  id: string;
+  ticker: string;
+  shares: number;
+  avgCost: number;
+  /** Currency of avgCost — and, for manual rows, of every typed number. */
+  currency: string;
+  currentPrice: number | null;
+  marketValue: number | null;
+  unrealizedPnl: number | null;
+}
+
+export interface PortfolioInput {
+  id: string;
+  name: string;
+  broker: string;
+  baseCurrency: string;
+  accountValue: number | null;
+  accountCurrency: string | null;
+  /** Uninvested cash (accountCurrency). Added to a LIVE book's value; a manual
+   *  book's accountValue already contains it. */
+  cash?: number | null;
+  positions: PositionInput[];
+  /** Realized P&L of CLOSED lots, summed per lot currency. */
+  realizedByCurrency: Array<{ currency: string; amount: number }>;
+}
+
+export interface ValuedPosition {
+  id: string;
+  ticker: string;
+  currentPrice: number;
+  /** Native, in positionCurrency. For a manual row this is exposure. */
+  marketValue: number;
+  /** Native, in costCurrency. */
+  costBasis: number;
+  /** Native when value and cost share a currency; else the base-currency figure (0 if unconvertible). */
+  unrealizedPL: number;
+  unrealizedPLPercent: number;
+  dailyChange: number;
+  dailyChangePercent: number;
+  positionCurrency: string;
+  costCurrency: string;
+  /** True when a needed FX rate is missing — row shown natively, left out of totals. */
+  fxMissing: boolean;
+  /** Market value in the totals currency (the base currency); null when no rate is known. */
+  valueInTotals: number | null;
+  convertedMarketValue: number | null;
+  convertedCostBasis: number | null;
+  convertedUnrealizedPL: number | null;
+}
+
+export type ValueSource = "accountValue" | "positions" | "none";
+
+export interface ValuedPortfolio {
+  id: string;
+  isManual: boolean;
+  baseCurrency: string;
+  positions: ValuedPosition[];
+  /** Base-currency sums over the convertible positions (manual: exposure). */
+  totalMarketValue: number;
+  totalCostBasis: number;
+  totalUnrealizedPL: number;
+  totalUnrealizedPLPercent: number;
+  totalDailyChange: number;
+  totalConvertedMarketValue: number;
+  totalConvertedCostBasis: number;
+  totalConvertedUnrealizedPL: number;
+  totalConvertedUnrealizedPLPercent: number;
+  /** Realized P&L in the account currency (null when there are no closed lots). */
+  realizedGain: number | null;
+  valueSource: ValueSource;
+  /** What the portfolio is worth, in the totals currency; null when it can't be valued. */
+  value: number | null;
+  /** Manual books: position notional in the totals currency (information, not value). */
+  exposure: number;
+  includedInTotals: boolean;
+  exclusions: string[];
+}
+
+export interface ValuationTotals {
+  currency: string;
+  value: number;
+  costBasis: number;
+  unrealizedPL: number;
+  unrealizedPLPercent: number;
+  dailyChange: number;
+  realized: number;
+  exposure: number;
+  portfoliosCounted: number;
+  portfoliosExcluded: number;
+}
+
+export interface ValuationResult {
+  portfolios: ValuedPortfolio[];
+  totals: ValuationTotals;
+  warnings: string[];
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const pct = (num: number, den: number) => (den > 0 ? (num / den) * 100 : 0);
+
+export function valuePortfolios(
+  portfolios: PortfolioInput[],
+  quotes: Map<string, QuoteInput>,
+  rate: RateFn,
+  totalsCcy: string = TOTALS_CURRENCY,
+): ValuationResult {
+  const warnings: string[] = [];
+  const missing = new Map<string, Set<string>>(); // currency → affected names
+  const noteMissing = (ccy: string, what: string) => {
+    const set = missing.get(ccy) ?? new Set<string>();
+    set.add(what);
+    missing.set(ccy, set);
+  };
+
+  const totals = {
+    value: 0,
+    costBasis: 0,
+    unrealizedPL: 0,
+    dailyChange: 0,
+    realized: 0,
+    exposure: 0,
+    portfoliosCounted: 0,
+    portfoliosExcluded: 0,
+  };
+
+  const valued: ValuedPortfolio[] = portfolios.map((p) => {
+    const isManual = p.broker === "manual";
+    const base = p.baseCurrency || totalsCcy;
+    const accountCcy = p.accountCurrency || base;
+    const exclusions: string[] = [];
+
+    let mvBase = 0;
+    let costBase = 0;
+    let dailyBase = 0;
+    let positionsTotal = 0;
+    let costTotal = 0;
+    let plTotal = 0;
+    let dailyTotal = 0;
+    let positionsExcluded = 0;
+
+    const positions: ValuedPosition[] = p.positions.map((pos) => {
+      const quote = isManual ? undefined : quotes.get(pos.ticker);
+      const costCcy = pos.currency || base;
+      // Manual rows are typed in one currency; live rows are valued in the
+      // quote's currency (falling back to cost when no quote came back).
+      const valueCcy = quote ? quote.currency || costCcy : costCcy;
+      const currentPrice = isManual
+        ? (pos.currentPrice ?? pos.avgCost)
+        : (quote?.price ?? pos.avgCost);
+      const marketValue = isManual
+        ? (pos.marketValue ?? pos.shares * currentPrice)
+        : pos.shares * currentPrice;
+      const costBasis = pos.shares * pos.avgCost;
+      const dailyChange = quote ? pos.shares * quote.change : 0;
+      const dailyChangePercent = quote?.changePercent ?? 0;
+
+      const rValBase = rate(valueCcy, base);
+      const rCostBase = rate(costCcy, base);
+      const rValTotal = rate(valueCcy, totalsCcy);
+      const rCostTotal = rate(costCcy, totalsCcy);
+
+      // Manual rows: the typed P&L is in the row currency (same as its price).
+      const typedPL = isManual ? pos.unrealizedPnl : null;
+
+      let convertedMarketValue: number | null = null;
+      let convertedCostBasis: number | null = null;
+      let convertedUnrealizedPL: number | null = null;
+      if (rValBase !== null && rCostBase !== null) {
+        convertedMarketValue = marketValue * rValBase;
+        convertedCostBasis = costBasis * rCostBase;
+        convertedUnrealizedPL =
+          typedPL !== null
+            ? typedPL * rValBase
+            : convertedMarketValue - convertedCostBasis;
+      }
+      const fxMissing = convertedMarketValue === null;
+      if (fxMissing) {
+        const ccy = rValBase === null ? valueCcy : costCcy;
+        noteMissing(ccy, `${p.name}/${pos.ticker}`);
+      } else {
+        mvBase += convertedMarketValue!;
+        costBase += convertedCostBasis!;
+        dailyBase += dailyChange * rValBase!;
+      }
+
+      if (rValTotal !== null && rCostTotal !== null) {
+        const mvT = marketValue * rValTotal;
+        const cT = costBasis * rCostTotal;
+        positionsTotal += mvT;
+        costTotal += cT;
+        plTotal += typedPL !== null ? typedPL * rValTotal : mvT - cT;
+        dailyTotal += dailyChange * rValTotal;
+      } else {
+        positionsExcluded++;
+        if (rValTotal === null) noteMissing(valueCcy, `${p.name}/${pos.ticker}`);
+        if (rCostTotal === null) noteMissing(costCcy, `${p.name}/${pos.ticker}`);
+      }
+
+      const sameCcy = valueCcy === costCcy;
+      const unrealizedPL =
+        typedPL ?? (sameCcy ? marketValue - costBasis : (convertedUnrealizedPL ?? 0));
+      const unrealizedPLPercent =
+        convertedUnrealizedPL !== null && convertedCostBasis !== null
+          ? pct(convertedUnrealizedPL, convertedCostBasis)
+          : sameCcy
+            ? pct(unrealizedPL, costBasis)
+            : 0;
+
+      return {
+        id: pos.id,
+        ticker: pos.ticker,
+        currentPrice,
+        marketValue,
+        costBasis,
+        unrealizedPL,
+        unrealizedPLPercent,
+        dailyChange,
+        dailyChangePercent,
+        positionCurrency: valueCcy,
+        costCurrency: costCcy,
+        fxMissing,
+        valueInTotals: rValTotal !== null ? marketValue * rValTotal : null,
+        convertedMarketValue,
+        convertedCostBasis,
+        convertedUnrealizedPL,
+      };
+    });
+
+    if (positionsExcluded > 0)
+      exclusions.push(
+        `${positionsExcluded} position(s) without an FX rate are left out of the ${totalsCcy} totals`,
+      );
+
+    // Realized, in the account currency (and in the totals currency).
+    let realizedGain: number | null = null;
+    let realizedTotal = 0;
+    for (const r of p.realizedByCurrency) {
+      const toAcct = rate(r.currency, accountCcy);
+      const toTotal = rate(r.currency, totalsCcy);
+      if (toAcct !== null) realizedGain = (realizedGain ?? 0) + r.amount * toAcct;
+      else noteMissing(r.currency, `${p.name} realized`);
+      if (toTotal !== null) realizedTotal += r.amount * toTotal;
+      else exclusions.push(`realized P&L in ${r.currency} has no FX rate — left out`);
+    }
+
+    // What the portfolio is worth.
+    let valueSource: ValueSource;
+    let valueTotal: number | null = null;
+    if (isManual) {
+      if (p.accountValue === null) {
+        valueSource = "none";
+        exclusions.push(
+          "no account value recorded — a manual book is valued at its account value, never at position notional",
+        );
+      } else {
+        valueSource = "accountValue";
+        const r = rate(accountCcy, totalsCcy);
+        if (r === null) {
+          noteMissing(accountCcy, `${p.name} account value`);
+          exclusions.push(`account value in ${accountCcy} has no FX rate`);
+        } else {
+          valueTotal = p.accountValue * r;
+        }
+      }
+    } else {
+      valueSource = "positions";
+      valueTotal = positionsTotal;
+      if (p.cash) {
+        const r = rate(accountCcy, totalsCcy);
+        if (r === null) {
+          noteMissing(accountCcy, `${p.name} cash`);
+          exclusions.push(`cash in ${accountCcy} has no FX rate — left out`);
+        } else {
+          valueTotal += p.cash * r;
+        }
+      }
+    }
+
+    const includedInTotals = valueTotal !== null;
+    if (includedInTotals) {
+      totals.value += valueTotal!;
+      totals.portfoliosCounted++;
+    } else {
+      totals.portfoliosExcluded++;
+      warnings.push(
+        `${p.name}: excluded from the total value — ${exclusions[exclusions.length - 1]}.`,
+      );
+    }
+    // P&L and cost are position figures and count wherever they convert.
+    totals.costBasis += costTotal;
+    totals.unrealizedPL += plTotal;
+    totals.dailyChange += dailyTotal;
+    totals.realized += realizedTotal;
+    if (isManual) totals.exposure += positionsTotal;
+
+    const totalUnrealized = positions.reduce(
+      (s, x) => s + (x.convertedUnrealizedPL ?? 0),
+      0,
+    );
+
+    return {
+      id: p.id,
+      isManual,
+      baseCurrency: base,
+      positions,
+      totalMarketValue: mvBase,
+      totalCostBasis: costBase,
+      totalUnrealizedPL: totalUnrealized,
+      totalUnrealizedPLPercent: pct(totalUnrealized, costBase),
+      totalDailyChange: dailyBase,
+      totalConvertedMarketValue: mvBase,
+      totalConvertedCostBasis: costBase,
+      totalConvertedUnrealizedPL: totalUnrealized,
+      totalConvertedUnrealizedPLPercent: pct(totalUnrealized, costBase),
+      realizedGain: realizedGain === null ? null : round2(realizedGain),
+      valueSource,
+      value: valueTotal === null ? null : round2(valueTotal),
+      exposure: isManual ? round2(positionsTotal) : 0,
+      includedInTotals,
+      exclusions,
+    };
+  });
+
+  for (const [ccy, names] of missing) {
+    warnings.push(
+      `No FX rate for ${ccy} — ${[...names].join(", ")} excluded from the ${totalsCcy} totals.`,
+    );
+  }
+
+  return {
+    portfolios: valued,
+    totals: {
+      currency: totalsCcy,
+      value: round2(totals.value),
+      costBasis: round2(totals.costBasis),
+      unrealizedPL: round2(totals.unrealizedPL),
+      unrealizedPLPercent: pct(totals.unrealizedPL, totals.costBasis),
+      dailyChange: round2(totals.dailyChange),
+      realized: round2(totals.realized),
+      exposure: round2(totals.exposure),
+      portfoliosCounted: totals.portfoliosCounted,
+      portfoliosExcluded: totals.portfoliosExcluded,
+    },
+    warnings,
+  };
+}

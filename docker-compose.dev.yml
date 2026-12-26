@@ -1,0 +1,9 @@
+# Development only: also publish the database on this computer, so `npm run dev` can reach it.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db redis migrate
+services:
+  db:
+    ports:
+      - "127.0.0.1:${DB_PORT:-15473}:5432"
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16473}:6379"

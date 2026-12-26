@@ -1,0 +1,110 @@
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
+
+/* Look of the Trading desk: the sea from above, deep navy panels, coral as the only accent. Dark only.
+ * Pages take their colours from these variables (src/lib/theme-constants.ts); src/lib/theme.ts repeats them for MUI.
+ * Font: Outfit, SIL Open Font License, public/fonts/OFL.txt. */
+@font-face { font-family: Outfit; src: url("/fonts/outfit-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: Outfit; src: url("/fonts/outfit-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+:root {
+  color-scheme: dark;
+  --font-display: Outfit, system-ui, sans-serif;
+  --font-body: Outfit, system-ui, sans-serif;
+  --page: #071b2b;
+  --panel: #0e2a3f;
+  --raised: #143650;
+  --ink: #eef5fa;
+  --ink-soft: #bccddb;
+  --ink-muted: #9db1c2;
+  --line: rgba(180, 214, 240, 0.17);
+  --coral: #ff8a66;
+  --sea: #6cc9da;
+  --success: #6ee0c4;
+  --warning: #f2c46b;
+  --warning-text: #f2c46b;
+  --error: #ff8593;
+  --side: 190px;
+  --card-shadow: none;
+  --card-shadow-hover: none;
+  /* One card for every page: the overview tiles and the MUI cards (src/lib/theme.ts) both read these. */
+  --card-radius: 16px;
+  --card-pad-y: 20px;
+  --card-pad-x: 22px;
+  --card-title: 18px;
+  /* older names used by the pages */
+  --cream: var(--page); --sand: var(--raised); --paper: var(--panel);
+  --clay: var(--coral); --clay-deep: var(--coral); --clay-light: var(--coral); --clay-text: var(--coral); --olive: #8fcbb4; --gold: var(--warning);
+}
+
+* { box-sizing: border-box; padding: 0; margin: 0; }
+html, body { max-width: 100vw; overflow-x: clip; font-family: var(--font-body); }
+body { min-height: 100vh; background: var(--page); color: var(--ink); font-variant-numeric: tabular-nums; }
+h1, h2, .font-display { font-family: var(--font-display); letter-spacing: -0.015em; }
+a { color: var(--sea); text-decoration: none; }
+a:hover { color: var(--coral); }
+button { font: inherit; }
+::selection { background: rgba(255, 138, 102, 0.35); }
+:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+* { scrollbar-color: rgba(180, 214, 240, 0.3) transparent; }
+
+/* frame and menu */
+.side { position: fixed; inset: 0 auto 0 0; z-index: 1100; width: var(--side); display: flex; flex-direction: column; gap: 12px; padding: 22px 0 14px 8px; background: #0a2236; border-right: 1px solid var(--line); }
+.side-brand, .side-brand:hover { padding: 0 12px; color: var(--ink); font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
+.side nav { position: relative; flex: 1; min-height: 0; padding-right: 8px; overflow-y: auto; scrollbar-width: thin; }
+.side nav div + div { margin-top: 10px; }
+.side nav p { padding: 4px 12px 3px; color: var(--ink-muted); font-size: 14px; }
+.side nav a, .side-out { display: block; padding: 7px 12px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 15.5px; line-height: 1.35; text-align: left; cursor: pointer; }
+.side nav a:hover, .side-out:hover { background: rgba(180, 214, 240, 0.1); color: var(--ink); }
+.side nav a[aria-current] { background: var(--coral); color: #071b2b; font-weight: 600; }
+.side-out { margin-right: 8px; color: var(--ink-soft); }
+.side-menu { display: none; }
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 100; padding: 10px 14px; border-radius: 8px; background: var(--coral); color: #071b2b; font-weight: 600; }
+.skip-link:focus { top: 8px; }
+.shell-main { min-width: 0; min-height: 100vh; margin-left: var(--side); padding: 16px 18px 40px; }
+.demo-bar { margin: 0 0 14px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink-soft); font-size: 15px; }
+.demo-bar a { margin-left: 4px; color: var(--coral); text-decoration: underline; text-underline-offset: 3px; }
+
+/* overview: the picture with the flags, the lower third and the ticket */
+.coast { position: relative; min-height: clamp(470px, 60vh, 640px); display: flex; align-items: flex-end; overflow: hidden; border-radius: 22px; background: linear-gradient(0deg, rgba(5, 18, 32, 0.93) 0%, rgba(5, 18, 32, 0.66) 30%, rgba(5, 18, 32, 0) 60%), linear-gradient(90deg, rgba(5, 18, 32, 0.3), rgba(5, 18, 32, 0) 50%), #0a2236 url("/harbour.webp") 50% 72% / cover no-repeat; }
+.flags { position: absolute; inset: 0; list-style: none; }
+.flags li { position: absolute; }
+.flag, .flag:hover { display: flex; flex-direction: column; padding: 6px 16px 7px 12px; border-left: 6px solid var(--ink-muted); border-radius: 7px; background: rgba(9, 27, 44, 0.86); color: var(--ink); line-height: 1.2; }
+.flag.up { border-color: var(--success); } .flag.down { border-color: var(--error); }
+.flag:hover { background: #0a2236; }
+.flag b { font-size: 16px; font-weight: 600; } .flag span { font-size: 14.5px; }
+.up span, td.up, b.up { color: var(--success); } .down span, td.down, b.down { color: var(--error); } .flat span, td.flat, b.flat { color: var(--ink-soft); }
+.third { position: relative; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; gap: 28px; padding: 0 30px 28px; pointer-events: none; }
+.third a { pointer-events: auto; }
+.third h1 { font-size: clamp(38px, 5.2vw, 76px); font-weight: 500; line-height: 1; letter-spacing: -0.035em; text-wrap: balance; }
+.third p { margin-top: 12px; max-width: 34em; color: #dbe7f0; font-size: 19px; line-height: 1.4; }
+.ticket, .ticket:hover { flex: none; width: 330px; display: flex; flex-direction: column; padding: 18px 22px 20px; border-radius: 14px; background: #f1f8fb; color: #0a2236; line-height: 1.25; }
+.ticket span { font-size: 15px; color: #35536a; } .ticket strong { margin-top: 3px; font-size: 21px; font-weight: 600; }
+.ticket em { margin-top: 12px; padding-top: 10px; border-top: 2px dashed #a9c0cf; font-size: 42px; font-style: normal; font-weight: 500; line-height: 1.05; letter-spacing: -0.03em; } .ticket small { margin-top: 4px; color: #35536a; font-size: 14px; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+.tile { min-width: 0; padding: var(--card-pad-y) var(--card-pad-x); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--panel); }
+.tile.wide { grid-column: span 2; }
+.tile h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; color: var(--ink); font-size: var(--card-title); font-weight: 600; }
+.tile h2 a, .tile h2 button { border: 0; background: none; color: var(--ink-soft); font-size: 14.5px; font-weight: 400; letter-spacing: 0; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; white-space: nowrap; }
+.tile h2 a:hover, .tile h2 button:hover { color: var(--coral); }
+.tile table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+.tile th { padding: 4px 0; color: var(--ink-muted); font-size: 14px; font-weight: 400; text-align: right; } .tile td { padding: 9px 0; border-top: 1px solid var(--line); text-align: right; } .tile th:first-child, .tile td:first-child { text-align: left; } .tile td a { color: var(--ink); font-weight: 600; }
+.rows { list-style: none; }
+.rows li + li { border-top: 1px solid var(--line); }
+.rows a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; color: var(--ink); font-size: 15.5px; font-weight: 600; } .rows a:hover { color: var(--coral); }
+.rows a > span:first-child { min-width: 0; } .rows small { display: block; overflow: hidden; color: var(--ink-muted); font-size: 14px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; } .rows b { font-weight: 600; white-space: nowrap; } .rows .spark { flex: 1; max-width: 90px; }
+.soft { color: var(--ink-soft); font-size: 15.5px; line-height: 1.5; } .tile > .soft + .rows { margin-top: 6px; } .brief { font-size: 16px; line-height: 1.6; max-width: 68ch; } .foot { margin: 18px 6px 0; font-size: 14.5px; }
+
+@media (max-width: 1240px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ticket, .ticket:hover { width: 280px; } }
+@media (max-width: 1023px) { :root { --side: 150px; } .side { padding-left: 4px; } .flags li:nth-child(n + 7) { display: none; } .third { flex-direction: column; align-items: flex-start; gap: 18px; } .coast { min-height: 620px; } .flags { bottom: 35%; } }
+@media (max-width: 767px) {
+  .side { position: sticky; inset: 0 0 auto; width: auto; max-height: 100dvh; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); }
+  .side-brand, .side-brand:hover { padding: 0; } .side-menu { display: block; min-height: 44px; padding: 8px 18px; border: 1px solid var(--ink-soft); border-radius: 8px; background: none; color: var(--ink); cursor: pointer; }
+  .side nav, .side-out { display: none; } .side nav.open { display: block; flex: none; width: 100%; max-height: 72dvh; } .side nav.open + .side-out { display: block; } .side nav a { padding: 10px 12px; }
+  .shell-main { margin-left: 0; padding: 10px 10px 30px; }
+  .coast { min-height: 600px; border-radius: 16px; } .third { padding: 0 18px 18px; } .third p { font-size: 17px; } .ticket, .ticket:hover { width: 100%; } .ticket em { font-size: 34px; }
+  .flags li { position: static; } .flags { inset: 14px 14px auto; display: flex; flex-wrap: wrap; gap: 8px; } .flag b { font-size: 15px; }
+  .tiles { grid-template-columns: minmax(0, 1fr); } .tile.wide { grid-column: auto; } :root { --card-pad-y: 18px; --card-pad-x: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

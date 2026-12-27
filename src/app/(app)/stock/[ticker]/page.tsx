@@ -208,7 +208,7 @@ export default function StockPage({
     return (
       <>
         <Box sx={{ textAlign: "center", py: 8 }}>
-          <Typography variant="h5" sx={{ color: themeColors.textMuted }}>
+          <Typography variant="h5" component="h1" sx={{ color: themeColors.textMuted }}>
             Stock not found: {upper}
           </Typography>
           <Button

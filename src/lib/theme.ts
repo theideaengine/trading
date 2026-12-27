@@ -106,8 +106,9 @@ export function createTradingTheme() {
             border: `1px solid ${line}`,
             borderRadius: "var(--card-radius)",
             boxShadow: "none",
-            // Cards side by side in a grid row are as tall as the tallest of the row.
-            ".MuiGrid-root > &": { height: "100%" },
+            // A card alone in its grid cell fills the cell, so a row of cards is as tall as its tallest; cards
+            // stacked in one cell keep their own height.
+            ".MuiGrid-root > &:only-child": { height: "100%" },
           },
         },
       },

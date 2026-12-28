@@ -1,5 +1,7 @@
 # Trading desk
 
+[![Tests](https://github.com/theideaengine/trading/actions/workflows/ci.yml/badge.svg)](https://github.com/theideaengine/trading/actions/workflows/ci.yml)
+
 Stock research and portfolio tracking that runs on your own computer, by The Idea Engine.
 
 ![The overview page with demo data: today's result over a harbour picture, positions, the market and what moves today](docs/screenshot.webp)
@@ -25,11 +27,15 @@ You do not need to install Node, a database, or anything else.
 
 ## Start
 
-In this folder:
+Docker has to be running. Open a terminal and run:
 
 ```bash
+git clone https://github.com/theideaengine/trading.git
+cd trading
 docker compose up -d
 ```
+
+No git? On the GitHub page choose **Code**, then **Download ZIP**, unpack it, open a terminal in that folder and run only the last line.
 
 Open <http://localhost:3173>.
 
@@ -216,7 +222,9 @@ Measured on the machine this was built on (Windows 11, Docker Desktop):
 - Every page was opened in a headless Chromium at 1280, 768 and 390 pixels wide with the demo data, checking the
   browser console, failed requests and sideways overflow.
 
-Not tested: Linux and macOS hosts, a real broker connection (no broker keys were used), Ollama (AI was only
+On GitHub (Linux), the type check, the lint and the unit tests run at every upload (`.github/workflows/ci.yml`).
+
+Not tested: the whole app on Linux and macOS hosts, a real broker connection (no broker keys were used), Ollama (AI was only
 tested in its "off" state and with mocked replies), and long-running use.
 
 ## Data sources and licences
@@ -226,3 +234,15 @@ RSS feeds, SEC EDGAR, Binance and CoinGecko public endpoints, the World Bank, IM
 add keys, Financial Modeling Prep and FRED. Their terms apply to that data. Charts use the TradingView embed.
 The font is Outfit (SIL Open Font License, `public/fonts/OFL.txt`) and is part of the app. The harbour picture `public/harbour.webp` was made for The Idea Engine with an image model (Z-Image Turbo). Check each provider's terms
 before using the data for anything other than your own research.
+
+## Help and more apps
+
+Faults, questions and ideas: [open an issue](https://github.com/theideaengine/theideaengine/issues/new/choose). Issues are public, so leave out private data. Security problems: see [`SECURITY.md`](SECURITY.md).
+
+More from The Idea Engine, all free and running on your own PC:
+
+- [Spending tracker](https://github.com/theideaengine/spendtrack): bank statements in, a clear month out
+- [Pension planner](https://github.com/theideaengine/pension): German and UK state pension, and the gap to the income you want
+- [Picture Studio](https://github.com/theideaengine/picture-studio): pictures and video on your own graphics card, on top of ComfyUI
+
+How the apps were built: [theideaengine.net/blog](https://theideaengine.net/blog/)

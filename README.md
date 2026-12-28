@@ -2,6 +2,8 @@
 
 Stock research and portfolio tracking that runs on your own computer, by The Idea Engine.
 
+![The overview page with demo data: today's result over a harbour picture, positions, the market and what moves today](docs/screenshot.webp)
+
 It shows quotes and charts, scans the market for movers, tracks your portfolio, dividends, realised results
 and a trade journal, and has a risk view of what you hold. Your data stays in a database on your machine.
 

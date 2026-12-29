@@ -28,8 +28,8 @@ export interface MwrView {
   /** Return over the whole span, not a yearly rate. */
   periodPct: number | null;
   spanDays: number;
-  /** Today's value of the portfolio could not be worked out. */
-  navMissing?: boolean;
+  /** Why there is no money-weighted return at all. */
+  unavailable?: string;
   since: string | null;
   flows: number;
 }
@@ -72,7 +72,7 @@ function Kpi({ label, value, sub, color }: { label: string; value: string; sub: 
 
 function mwrNote(mwr: MwrView): string {
   const flows = `${mwr.flows} flow${mwr.flows === 1 ? "" : "s"}`;
-  if (mwr.navMissing) return "today's value of this portfolio is not available right now";
+  if (mwr.unavailable) return mwr.unavailable;
   if (mwr.annualizedPct != null)
     return `a year, on your own deposits and withdrawals since ${mwr.since} (${flows}) and today's value (positions and recorded cash)`;
   if (mwr.periodPct != null)
@@ -170,7 +170,7 @@ export function ReturnsAndFlows({
         <Grid size={{ xs: 12, md: 6 }}>
           <Kpi
             label={shortSpan ? "Money-weighted" : "Money-weighted (XIRR)"}
-            value={pct(shortSpan ? mwr.periodPct : mwr.annualizedPct)}
+            value={mwr.unavailable ? "Not enough data" : pct(shortSpan ? mwr.periodPct : mwr.annualizedPct)}
             sub={mwrNote(mwr)}
             color={plColor(shortSpan ? mwr.periodPct : mwr.annualizedPct)}
           />

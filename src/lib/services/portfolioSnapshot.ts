@@ -141,10 +141,12 @@ export async function takeSnapshots(userId: string | null, now: Date = new Date(
           date: today,
         },
       },
+      // `createdAt` is when the value was taken: a flow recorded later is not in it (returns.ts, withFlows).
       update: {
         totalValue,
         totalCost,
         cashFlow,
+        createdAt: new Date(),
       },
       create: {
         portfolioId: portfolio.id,

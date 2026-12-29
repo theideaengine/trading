@@ -117,29 +117,42 @@ export async function GET(request: NextRequest) {
       prisma.cashFlow.findMany({
         where: { portfolioId },
         orderBy: { date: "asc" },
-        select: { date: true, amount: true },
+        select: { date: true, amount: true, createdAt: true },
       }),
       prisma.portfolioSnapshot.findMany({
         where: { portfolioId, date: { gte: periodStart } },
         orderBy: { date: "asc" },
-        select: { date: true, totalValue: true, cashFlow: true },
+        select: { date: true, totalValue: true, createdAt: true },
       }),
     ]);
-    const timeWeighted = twr(withFlows(twrRows.map((s) => ({ date: s.date, value: s.totalValue })), flowRows));
+    // Only a book whose value holds its cash moves when money comes in: a hand-kept account value, or recorded cash.
+    // In any other book a deposit changes nothing until it is invested, so it is not taken out of the returns, and
+    // there is no honest money-weighted return: paid-in money that is not invested would read as a loss.
+    const holdsCash = portfolio.broker === "manual" || portfolio.cash !== null;
+    const datedFlows = flowRows.map((f) => ({ date: f.date, amount: f.amount, recordedAt: f.createdAt }));
+    const valueFlows = holdsCash ? datedFlows : [];
+    const timeWeighted = twr(withFlows(twrRows.map((s) => ({ date: s.date, value: s.totalValue, takenAt: s.createdAt })), valueFlows));
     // Snapshots are stored in the base currency; trades and Yahoo closes are converted into it, day by day.
     const valueCurrency = await getBaseCurrency(userId);
     // The end value of the money-weighted return is what the portfolio is worth now, cash included: the flows are
     // the account's deposits, so holdings alone would read uninvested cash as a loss.
     const live = await valueLive([toPortfolioInput(portfolio)], valueCurrency);
     const nav = live.portfolios[0].exclusions.length === 0 && live.portfolios[0].value !== null ? live.totals.value : null;
+    const unavailable = !holdsCash
+      ? "no cash is recorded for this portfolio, so money paid in and not yet invested would look like a loss"
+      : nav === null
+        ? "today's value of this portfolio is not available right now"
+        : null;
     const moneyWeighted = () =>
-      nav === null
-        ? { ...mwrFromFlows([], 0, new Date()), navMissing: true }
+      unavailable !== null
+        ? { ...mwrFromFlows([], 0, new Date()), unavailable }
         : mwrFromFlows(
             flowRows.map((f) => ({ date: f.date, amount: f.amount })),
-            nav,
+            nav!,
             new Date(),
           );
+    // Said on the page: an unpriced line stops the daily snapshot and the value alerts.
+    const snapshotNote = live.portfolios[0].positions.some((p) => p.unpriced) ? live.portfolios[0].exclusions.join(". ") : null;
 
     // Get unique tickers from positions and trades
     const tickers = [
@@ -182,6 +195,7 @@ export async function GET(request: NextRequest) {
         mwr: moneyWeighted(),
         twr: timeWeighted,
         flowsUsed: flowRows.length,
+        snapshotNote,
       });
     }
 
@@ -190,6 +204,7 @@ export async function GET(request: NextRequest) {
       date: Date;
       totalValue: number;
       totalCost: number;
+      createdAt: Date;
     }> = await prisma.portfolioSnapshot.findMany({
       where: {
         portfolioId,
@@ -215,7 +230,7 @@ export async function GET(request: NextRequest) {
 
     if (!book) {
       // Use snapshots - each carries the external flows (cash_flows) since the one before it.
-      dailyValues = withFlows(snapshots, flowRows).map((s) => ({
+      dailyValues = withFlows(snapshots.map((s) => ({ ...s, takenAt: s.createdAt })), valueFlows).map((s) => ({
         date: s.date.toISOString().split("T")[0],
         value: s.totalValue,
         cost: s.totalCost,
@@ -297,6 +312,7 @@ export async function GET(request: NextRequest) {
         mwr: moneyWeighted(),
         twr: timeWeighted,
         flowsUsed: flowRows.length,
+        snapshotNote,
       });
     }
 
@@ -371,6 +387,7 @@ export async function GET(request: NextRequest) {
       mwr: moneyWeighted(),
       twr: timeWeighted,
       flowsUsed: flowRows.length,
+      snapshotNote,
     });
   } catch (error) {
     logger.error("Performance calculation error", {

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getQuote } from "@/lib/services/yahooFinance";
 import { valueLive } from "@/lib/services/portfolioLive";
 import { toPortfolioInput } from "@/lib/services/portfolioInput";
+import { valueAlertHold } from "@/lib/services/overview";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { sendAlert, formatAlertMessage, formatEarningsMessage } from "@/lib/services/telegram";
 import { earningsDue } from "@/lib/services/earningsAlert";
@@ -59,7 +60,8 @@ async function computePortfolioValue(userId: string): Promise<number | null> {
   });
   const base = await getBaseCurrency(userId);
   const valued = await valueLive(portfolios.map((p) => toPortfolioInput(p)), base);
-  if (valued.portfolios.some((p) => p.value === null || p.exclusions.length > 0)) {
+  const named = valued.portfolios.map((v, i) => ({ name: portfolios[i].name, value: v.value, exclusions: v.exclusions }));
+  if (valueAlertHold(named) !== null) {
     logger.warn("Portfolio not fully valued — skipping portfolio-value alert this round", { userId });
     return null;
   }

@@ -41,6 +41,7 @@ import {
 } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
 import { formatPrice } from "@/lib/formatCurrency";
+import { valueAlertHold } from "@/lib/services/overview";
 import { useBaseCurrency } from "@/components/ui/BaseCurrency";
 
 interface Alert {
@@ -157,6 +158,16 @@ function formatThreshold(condition: string, threshold: number, baseCurrency: str
 export default function AlertsPage() {
   const baseCurrency = useBaseCurrency();
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  // Why the portfolio value alerts are on hold, when they are.
+  const [hold, setHold] = useState<string | null>(null);
+  const watchesValue = alerts.some((a) => a.condition.startsWith("PORTFOLIO_"));
+  useEffect(() => {
+    if (!watchesValue) return;
+    fetch("/api/portfolio/live")
+      .then((r) => r.json())
+      .then((j) => setHold(j?.success ? valueAlertHold(j.data.portfolios) : null))
+      .catch(() => setHold(null));
+  }, [watchesValue]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -320,6 +331,11 @@ export default function AlertsPage() {
         <MuiAlert severity="warning" sx={{ mb: 3 }}>
           Alert checks look stopped — {stopped}. Checks run when the dashboard is opened, or from your own scheduler through{" "}
           <code>/api/alerts/check</code>.
+        </MuiAlert>
+      )}
+      {watchesValue && hold && (
+        <MuiAlert severity="warning" sx={{ mb: 3 }}>
+          Portfolio value alerts are on hold, because not everything can be valued. {hold}.
         </MuiAlert>
       )}
       {/* Summary */}

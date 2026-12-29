@@ -134,6 +134,7 @@ export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
         broker: "demo",
         source: "DEMO",
         baseCurrency: DEMO_BASE_CURRENCY,
+        cash: 0,
         positions: {
           create: DEMO_POSITIONS.map((p) => ({
             ticker: p.ticker,

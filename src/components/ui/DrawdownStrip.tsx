@@ -11,6 +11,8 @@ interface DrawdownData {
   max: { drawdownPct: number; peakDate: string | null; troughDate: string | null };
   start: string | null;
   snapshotDates: number;
+  /** Portfolios without a snapshot on the latest day. */
+  partial?: string[];
 }
 
 const fmtDate = (iso: string | null) =>
@@ -67,6 +69,11 @@ export default function DrawdownStrip() {
             {data.start ? `history starts ${fmtDate(data.start)} · ${data.snapshotDates} daily snapshots` : "no daily snapshots yet"}
           </Typography>
         </Box>
+        {(data.partial?.length ?? 0) > 0 && (
+          <Typography variant="caption" sx={{ display: "block", color: themeColors.warning }}>
+            Partial: no current snapshot for {data.partial!.join(", ")}.
+          </Typography>
+        )}
         {data.series.length > 1 && (
           <Box sx={{ height: 44, mt: 0.5 }}>
             <ResponsiveContainer width="100%" height="100%">

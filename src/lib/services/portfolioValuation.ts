@@ -19,7 +19,7 @@
  */
 
 import { toMajorCurrency, type RateFn } from "./fxUnits";
-import { quoteSymbol, sameListing } from "./listing";
+import { quoteSymbol, samePrice, sameListing } from "./listing";
 
 /** Totals currency when the caller does not name one: what every installation used before the base currency became a choice. */
 export const TOTALS_CURRENCY = "EUR";
@@ -190,7 +190,11 @@ export function valuePortfolios(
 
     const positions: ValuedPosition[] = p.positions.map((pos) => {
       const found = isManual ? undefined : quotes.get(quoteSymbol(pos.ticker, pos.listingCurrency));
-      const quote = found && sameListing(found.currency, pos.listingCurrency) ? found : undefined;
+      // A synced row's stored price is the broker's: a quote far from it belongs to another share.
+      const quote =
+        found && sameListing(found.currency, pos.listingCurrency) && (!pos.valueCurrency || samePrice(found.price, found.currency, pos.currentPrice, pos.currency))
+          ? found
+          : undefined;
       const costCcy = pos.currency || base;
       // Manual rows are typed in one currency; live rows are valued in the
       // quote's currency (falling back to cost when no quote came back).
@@ -320,7 +324,9 @@ export function valuePortfolios(
       );
 
     if (positionsUnpriced > 0)
-      exclusions.push(`${positionsUnpriced} position(s) without a price are left out of the ${totalsCcy} totals`);
+      exclusions.push(
+        `${positionsUnpriced} position(s) without a price are left out of the ${totalsCcy} totals, and while that is so this portfolio gets no daily snapshot and portfolio value alerts do not fire`,
+      );
 
     // Realized, in the account currency (and in the totals currency).
     let realizedGain: number | null = null;

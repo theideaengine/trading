@@ -59,3 +59,11 @@ export function noEventText(tracked: number | null, uncovered: number): string {
   if (uncovered > 0) return "Nothing in the next 14 days among the dates looked up";
   return "Nothing in the next 14 days";
 }
+
+/** Why portfolio value alerts do not fire at the moment (null: they do). No alert on a figure that lacks a part. */
+export function valueAlertHold(portfolios: { name: string; value: number | null; exclusions: string[] }[]): string | null {
+  const why = portfolios
+    .filter((p) => p.value === null || p.exclusions.length > 0)
+    .map((p) => `${p.name}: ${p.exclusions.join(". ") || "no value"}`);
+  return why.length ? why.join("; ") : null;
+}

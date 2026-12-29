@@ -158,17 +158,25 @@ export function mwrFromFlows(flows: ExternalFlow[], nav: number, navDate: string
 
 /**
  * Each point with the money that came in or went out since the point before it. Snapshots are only taken when the app
- * is opened, so a deposit on a day without one belongs to the next snapshot. Flows up to the first point are already
- * inside its value.
+ * is opened, so a deposit on a day without one belongs to the next snapshot. So does a deposit dated on a snapshot day
+ * but recorded after that snapshot was taken (`takenAt`, `recordedAt`): it is not in that day's value. Flows up to the
+ * first point are already inside its value.
  */
-export function withFlows<T extends { date: string | Date }>(points: T[], flows: ExternalFlow[]): (T & { cashFlow: number })[] {
+export function withFlows<T extends { date: string | Date; takenAt?: Date | null }>(
+  points: T[],
+  flows: Array<ExternalFlow & { recordedAt?: Date | null }>,
+): (T & { cashFlow: number })[] {
   const sorted = [...points].sort((a, b) => (dayOf(a.date) < dayOf(b.date) ? -1 : 1));
-  return sorted.map((p, i) => {
-    const day = dayOf(p.date);
-    const prev = i > 0 ? dayOf(sorted[i - 1].date) : null;
-    const cashFlow = prev === null ? 0 : flows.reduce((s, f) => (dayOf(f.date) > prev && dayOf(f.date) <= day ? s + f.amount : s), 0);
-    return { ...p, cashFlow };
-  });
+  const sums = sorted.map(() => 0);
+  for (const f of flows) {
+    const day = dayOf(f.date);
+    let at = sorted.findIndex((p) => dayOf(p.date) >= day);
+    if (at < 0) continue;
+    const takenAt = sorted[at].takenAt;
+    if (dayOf(sorted[at].date) === day && takenAt && f.recordedAt && f.recordedAt > takenAt) at++;
+    if (at > 0 && at < sorted.length) sums[at] += f.amount;
+  }
+  return sorted.map((p, i) => ({ ...p, cashFlow: sums[i] }));
 }
 
 export interface SnapshotPoint {
@@ -218,10 +226,12 @@ export interface BookSnapshot {
   date: string | Date;
   totalValue: number;
   cashFlow: number;
+  /** When the value was taken (the snapshot's last write). */
+  takenAt?: Date | null;
 }
 
 /** Total per date across books; a date missing any book that has snapshots is skipped. */
-export function aggregateByDate(rows: BookSnapshot[], bookIds: string[]): SnapshotPoint[] {
+export function aggregateByDate(rows: BookSnapshot[], bookIds: string[]): (SnapshotPoint & { takenAt?: Date })[] {
   const present = new Set(rows.map((r) => r.portfolioId));
   const required = bookIds.filter((id) => present.has(id));
   const byDate = new Map<string, Map<string, BookSnapshot>>();
@@ -237,12 +247,14 @@ export function aggregateByDate(rows: BookSnapshot[], bookIds: string[]): Snapsh
     if (required.some((id) => !m.has(id))) continue;
     let value = 0;
     let cashFlow = 0;
+    let takenAt: Date | null = null;
     for (const id of required) {
       const s = m.get(id)!;
       value += s.totalValue;
       cashFlow += s.cashFlow || 0;
+      if (s.takenAt && (!takenAt || s.takenAt < takenAt)) takenAt = s.takenAt;
     }
-    out.push({ date: d, value, cashFlow });
+    out.push({ date: d, value, cashFlow, ...(takenAt ? { takenAt } : {}) });
   }
   return out;
 }

@@ -74,6 +74,8 @@ interface PerformanceData {
   mwr: MwrView;
   twr: TwrView;
   flowsUsed: number;
+  /** Why this portfolio gets no daily snapshot at the moment. */
+  snapshotNote?: string | null;
 }
 
 interface Portfolio {
@@ -184,8 +186,11 @@ export default function PerformancePage() {
       const res = await fetch("/api/performance/snapshot", { method: "POST" });
       const json = await res.json();
       if (json.success) {
+        const left = (json.data.skipped as { portfolioId: string; reason: string }[])
+          .map((x) => `${portfolios.find((p) => p.id === x.portfolioId)?.name ?? "A portfolio"}: ${x.reason}`)
+          .join("; ");
         setSnapshotMsg(
-          `Snapshot saved for ${json.data.snapshotDate} (${json.data.portfolios.length} portfolios)`,
+          `Snapshot saved for ${json.data.snapshotDate} (${json.data.portfolios.length} portfolios)${left ? `. Not saved for ${left}` : ""}`,
         );
         loadPerformance();
       } else {
@@ -286,6 +291,12 @@ export default function PerformancePage() {
           sx={{ mb: 2 }}
         >
           {snapshotMsg}
+        </Alert>
+      )}
+
+      {data?.snapshotNote && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {data.snapshotNote}
         </Alert>
       )}
 

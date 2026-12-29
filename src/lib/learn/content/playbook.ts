@@ -243,7 +243,7 @@ export const playbookModule: LearnModule = {
         {
           heading: "The structure",
           paragraphs: [
-            "Mark the high and low of the opening range — 5, 15 or 30 minutes (pick ONE and keep it; 15 is the common middle). The break: a 5-minute CLOSE beyond the range on expanding volume, not a tick through it. Direction is symmetric — a break down from a gap-up open is the failed-gap short, often the cleaner trade.",
+            "Mark the high and low of the opening range — 5, 15 or 30 minutes (pick ONE and keep it; 15 is the common middle, and the ORB Scan page uses 30). The break: a 5-minute CLOSE beyond the range on expanding volume, not a tick through it. Direction is symmetric — a break down from a gap-up open is the failed-gap short, often the cleaner trade.",
             "Entry on the break-close (or its immediate retest — the calmer fill). Stop: the other side of a halved range for tight risk, or the range midpoint as the compromise most ORB traders settle on. Initial target 1× the range height, then trail.",
           ],
         },
@@ -275,7 +275,7 @@ export const playbookModule: LearnModule = {
       },
       takeaways: [
         "Precondition: catalyst + RVOL >2. No in-play profile, no ORB — chop days pay double stops.",
-        "Pick one range (15-min standard); the trigger is a 5-minute CLOSE beyond it on volume.",
+        "Pick one range and keep it (the ORB Scan uses 30 minutes); the trigger is a 5-minute CLOSE beyond it on volume.",
         "Stop at range-mid (or half-range); first target 1× range height; the break works both directions.",
         "Fake-breaks die to the close-requirement; re-entries inside the range are revenge trades.",
         "On CFDs: size from the real stop including spread; ignore the first minutes' spread chaos.",
@@ -333,7 +333,7 @@ export const playbookModule: LearnModule = {
       appLinks: [
         { label: "ORB Scan — ranges + RVOL live", path: "/orb" },
         { label: "In Play — the catalyst filter", path: "/in-play" },
-        { label: "Scanner — RVOL ranking", path: "/scanner" },
+        { label: "Scanner — RVOL per stock", path: "/scanner" },
       ],
       drill:
         "Next market open: pick the single best ORB Scan candidate pre-market, write range/trigger/stop/target as an if-then — then follow the first hour WITHOUT trading it. Score afterwards: did the structure play out, and would the rules have kept you out of the fake moves?",

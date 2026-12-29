@@ -143,7 +143,7 @@ export default function SetupsPage() {
           exclusive
           onChange={(_, v) => v && setSource(v)}
         >
-          <ToggleButton value="market">Market</ToggleButton>
+          <ToggleButton value="market">Market (first 50)</ToggleButton>
           <ToggleButton value="watchlist">Watchlist</ToggleButton>
           <ToggleButton value="portfolio">Portfolio</ToggleButton>
           <ToggleButton value="all">All</ToggleButton>

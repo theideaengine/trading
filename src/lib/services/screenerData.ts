@@ -31,11 +31,11 @@ export const SECTOR_MAP: Record<string, string> = {
   CSCO: "Technology", IBM: "Technology", NOW: "Technology", SMCI: "Technology",
   ARM: "Technology", MRVL: "Technology", PLTR: "Technology", SNOW: "Technology",
   DELL: "Technology", ASML: "Technology", TSM: "Technology", ON: "Technology",
-  LRCX: "Technology", UBER: "Technology", SHOP: "Technology", SQ: "Technology",
+  LRCX: "Technology", UBER: "Technology", SHOP: "Technology", XYZ: "Technology",
   // Communication Services
   GOOGL: "Communication Services", META: "Communication Services",
   NFLX: "Communication Services", DIS: "Communication Services",
-  RBLX: "Communication Services", ROKU: "Communication Services",
+  RBLX: "Communication Services",
   // Consumer Cyclical
   AMZN: "Consumer Cyclical", TSLA: "Consumer Cyclical", HD: "Consumer Cyclical",
   NKE: "Consumer Cyclical", SBUX: "Consumer Cyclical", MCD: "Consumer Cyclical",

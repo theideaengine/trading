@@ -17,7 +17,7 @@ const RELEASES: { id: number; name: string; importance: "high" | "medium" | "low
   { id: 54, name: "Personal Income & Outlays (PCE)", importance: "high" },
   { id: 53, name: "GDP", importance: "high" },
   { id: 46, name: "Producer Price Index (PPI)", importance: "medium" },
-  { id: 21, name: "Retail Sales", importance: "medium" },
+  { id: 9, name: "Retail Sales", importance: "medium" },
   { id: 180, name: "Jobless Claims (weekly)", importance: "low" },
 ];
 

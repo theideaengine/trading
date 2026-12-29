@@ -61,7 +61,7 @@ interface ScanResult {
 }
 
 const SOURCES = [
-  { value: "market", label: "Market" },
+  { value: "market", label: "Market (first 50)" },
   { value: "watchlist", label: "Watchlists" },
   { value: "portfolio", label: "Portfolio" },
   { value: "all", label: "All" },

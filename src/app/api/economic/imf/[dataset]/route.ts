@@ -1,36 +1,13 @@
-import { NextRequest } from "next/server";
 import { verifyAuth } from "@/lib/auth";
-import { apiSuccess, apiError } from "@/lib/api-response";
-import { getSeries } from "@/lib/services/economic/imf";
-import { routeLogger as logger } from "@/lib/routeLogger";
+import { apiError } from "@/lib/api-response";
 
-// GET /api/economic/imf/IFS?key=M.US.PMP_IX
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ dataset: string }> },
-) {
+// GET /api/economic/imf/[dataset]: the IMF service this used to read (dataservices.imf.org) no longer resolves. The
+// IMF's newer data API has another format and other datasets, so nothing is fetched and nothing is guessed.
+export async function GET() {
   try {
     await verifyAuth();
   } catch {
     return apiError("Unauthorized", 401);
   }
-
-  try {
-    const { dataset } = await params;
-    const key = request.nextUrl.searchParams.get("key");
-    if (!/^[A-Za-z0-9_]{1,20}$/.test(dataset)) {
-      return apiError("Invalid dataset", 400);
-    }
-    if (!key || !/^[A-Za-z0-9._-]{1,60}$/.test(key)) {
-      return apiError("Missing or invalid 'key' query param", 400);
-    }
-    const series = await getSeries(dataset, key);
-    if (!series) return apiError("Series not found", 404);
-    return apiSuccess(series);
-  } catch (error) {
-    logger.error("IMF route error", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return apiError("Failed to fetch IMF series", 500);
-  }
+  return apiError("IMF data is not available: the service this app read it from has been shut down. DBnomics has IMF series.", 410);
 }

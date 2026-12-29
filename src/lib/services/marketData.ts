@@ -66,7 +66,7 @@ export const STOCK_UNIVERSE: string[] = [
   "XOM", "CVX", "OXY", "SLB", "BA", "CAT", "GE", "UBER", "F", "GM",
   // High-beta / retail favourites
   "SOFI", "RIVN", "LCID", "NIO", "MARA", "RIOT", "CLSK", "AFRM", "DKNG", "RBLX",
-  "ROKU", "SHOP", "SQ", "PYPL", "ABNB", "DASH", "CVNA", "GME", "AMC", "BABA",
+  "SHOP", "XYZ", "PYPL", "ABNB", "DASH", "CVNA", "GME", "AMC", "BABA",
   // ETFs (liquid index/sector proxies)
   "SPY", "QQQ", "IWM", "DIA", "SMH", "XLF", "XLE", "XLK", "ARKK", "TQQQ",
 ];

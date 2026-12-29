@@ -94,7 +94,7 @@ Everything below is optional and says so in the app when it is missing.
 | Feature | Needs | Without it |
 |---------|-------|------------|
 | Earnings and Dividends calendars, Compare, sector and country breakdown, company profile, ratios, DCF value | `FMP_API_KEY` | The page shows a note that the key is missing; the fields stay empty |
-| Macro page (FRED series) | `FRED_API_KEY` | Those series show a message; World Bank, IMF and DBnomics need no key |
+| Macro page (FRED series) | `FRED_API_KEY` | Those series show a message; World Bank and DBnomics need no key |
 | Insider trades, past earnings dates | `SEC_EDGAR_USER_AGENT` | Skipped; earnings history falls back to Yahoo |
 | AI analyst, market brief, news read, trade review, bull/bear score, PDF import | Ollama server, `LLM_PROVIDER=ollama`, `OLLAMA_MODEL` | The page or button says AI is switched off |
 | Broker sync (Trading 212, Interactive Brokers) | Read-only API keys | The Broker Sync page shows "Not configured" |

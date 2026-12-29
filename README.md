@@ -136,9 +136,10 @@ Press Ctrl+K anywhere to search pages and tickers.
 
 ### Base currency
 
-Every total (portfolio value, profit and loss, cash flows, performance history, the risk views) is shown in one
+Portfolio totals (value, profit and loss, dividend estimate, cash flows, performance history, the risk views) are shown in one
 currency: US dollar, euro or pound. You pick it when you create your login and can change it later under
-Settings. It defaults to the euro. Prices stay in the currency they trade in and are converted with free
+Settings. It defaults to the euro. The trade journal's totals are always in US
+dollars, and lots and realised results are listed per currency. Prices stay in the currency they trade in and are converted with free
 exchange rates (Yahoo Finance for live totals, ECB reference rates for the risk views); no key is needed.
 When you change the currency, the stored daily history and cash flows are multiplied once by today's rate, so
 returns and drawdowns keep their percentages and only the amounts change.
@@ -230,7 +231,7 @@ tested in its "off" state and with mocked replies), and long-running use.
 ## Data sources and licences
 
 Trading desk is released under the MIT licence (see `LICENSE`). Market data comes from Yahoo Finance, public
-RSS feeds, SEC EDGAR, Binance and CoinGecko public endpoints, the World Bank, IMF and DBnomics, and, if you
+RSS feeds, SEC EDGAR, Binance and CoinGecko public endpoints, the World Bank and DBnomics, and, if you
 add keys, Financial Modeling Prep and FRED. Their terms apply to that data. Charts use the TradingView embed.
 The font is Outfit (SIL Open Font License, `public/fonts/OFL.txt`) and is part of the app. The harbour picture `public/harbour.webp` was made for The Idea Engine with an image model (Z-Image Turbo). Check each provider's terms
 before using the data for anything other than your own research.

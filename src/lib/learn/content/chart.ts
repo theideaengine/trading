@@ -369,7 +369,7 @@ export const chartModule: LearnModule = {
           ],
           callout: {
             kind: "tip",
-            text: "Your Scanner ranks by exactly this. The discipline isn't finding high-RVOL names — it's refusing to trade momentum setups on low-RVOL ones.",
+            text: "The Scanner shows RVOL per stock and can filter by it. It divides today's volume so far by a full-day average, so the figure reads low early in the day. The discipline isn't finding high-RVOL names — it's refusing to trade momentum setups on low-RVOL ones.",
           },
         },
         {
@@ -444,7 +444,7 @@ export const chartModule: LearnModule = {
         },
       ],
       appLinks: [
-        { label: "Scanner — RVOL ranking lives here", path: "/scanner" },
+        { label: "Scanner — RVOL per stock", path: "/scanner" },
         { label: "In Play — catalyst + volume feed", path: "/in-play" },
         { label: "ORB Scan — opening range + RVOL", path: "/orb" },
       ],

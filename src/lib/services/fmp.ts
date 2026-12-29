@@ -112,6 +112,14 @@ export interface FMPRatios {
   payoutRatio: number;
 }
 
+/** The names /stable/ratios uses for four of the figures; the older names are read too. */
+interface FMPStableRatioNames {
+  priceToEarningsRatio?: number;
+  priceToBookRatio?: number;
+  debtToEquityRatio?: number;
+  dividendPayoutRatio?: number;
+}
+
 export interface ScreenerResult {
   symbol: string;
   companyName: string;
@@ -179,13 +187,19 @@ export async function getRatios(
   ticker: string,
   limit = 5,
 ): Promise<FMPRatios[]> {
-  return (
-    (await fmpFetch<FMPRatios[]>(
+  const rows =
+    (await fmpFetch<Array<FMPRatios & FMPStableRatioNames>>(
       `/ratios?symbol=${encodeURIComponent(ticker)}&limit=${limit}`,
       `fmp:ratios:${ticker}:${limit}`,
       TTL.FUNDAMENTALS,
-    )) ?? []
-  );
+    )) ?? [];
+  return rows.map((r) => ({
+    ...r,
+    peRatio: r.priceToEarningsRatio ?? r.peRatio,
+    pbRatio: r.priceToBookRatio ?? r.pbRatio,
+    debtEquityRatio: r.debtToEquityRatio ?? r.debtEquityRatio,
+    payoutRatio: r.dividendPayoutRatio ?? r.payoutRatio,
+  }));
 }
 
 // Removed `screenStocks` — FMP's /stock-screener returns [] on the free tier

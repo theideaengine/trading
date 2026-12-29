@@ -22,7 +22,7 @@ export const loopModule: LearnModule = {
           heading: "Two numbers hiding in every closed trade",
           paragraphs: [
             "MFE (max favorable excursion) is the best the trade EVER looked — the peak open profit during the hold. MAE (max adverse excursion) is the worst — the deepest drawdown before the trade resolved. Both are facts of the price path, independent of where you actually exited.",
-            "Your exit sits somewhere between those extremes, and the gap between exit and MFE is the cost of your exit skill. The coach review on the Journal page computes both per trade, plus the capture ratio: how much of the best available move you kept.",
+            "Your exit sits somewhere between those extremes, and the gap between exit and MFE is the cost of your exit skill. The Journal page computes both per trade, plus the capture ratio: how much of the best available move you kept.",
           ],
         },
         {
@@ -115,11 +115,11 @@ export const loopModule: LearnModule = {
         },
       ],
       appLinks: [
-        { label: "Journal — coach review computes MFE/MAE", path: "/journal" },
+        { label: "Journal — MAE and MFE per trade", path: "/journal" },
         { label: "Trade Plan — write exits before entry", path: "/plan" },
       ],
       drill:
-        "Run the coach review on your last three closed trades in the Journal and note each capture ratio. If the average is under 50%, pick ONE exit rule (e.g. scale half at +1R, trail the rest) and apply it to the next five trades.",
+        "Look up your last three closed trades in the Journal and note each capture ratio (point at the MFE figure). If the average is under 50%, pick ONE exit rule (e.g. scale half at +1R, trail the rest) and apply it to the next five trades.",
     },
     {
       slug: "mistake-taxonomy",
@@ -131,7 +131,7 @@ export const loopModule: LearnModule = {
         {
           heading: "Mistakes have a measurable cost",
           paragraphs: [
-            "The core practice shared by every serious journaling product: tag each trade's rule violations from a FIXED list, then monthly, sort the tags by total R lost. The output is a ranked price list of your own bad habits — and the most expensive tag becomes next month's single improvement goal.",
+            "A common journaling practice: tag each trade's rule violations from a FIXED list, then monthly, sort the tags by total R lost. The output is a ranked price list of your own bad habits — and the most expensive tag becomes next month's single improvement goal.",
             "Without tags, review collapses into vibes ('I was undisciplined this week'). With tags, it's an invoice.",
           ],
         },
@@ -154,7 +154,7 @@ export const loopModule: LearnModule = {
           ],
           callout: {
             kind: "warning",
-            text: "If you tag honestly for one month, expect ONE tag to account for half the lost R. That concentration is good news: one habit, one month, half the leak.",
+            text: "After a month of honest tagging, look for the ONE tag that accounts for the most lost R. That is the good news: one habit to work on, one month.",
           },
         },
         {
@@ -209,16 +209,16 @@ export const loopModule: LearnModule = {
             "Profitable rule-breaking trains the habit at exactly the moment it's most reinforcing. The tag preserves the truth the P&L hides.",
         },
         {
-          q: "After honest tagging, one tag usually accounts for roughly…",
+          q: "After honest tagging, which tag becomes the month's goal?",
           options: [
             "An equal share with all others",
-            "Half the lost R — concentration that makes the fix tractable",
+            "The largest part of the lost R — which gives the month its one goal",
             "Almost nothing",
             "All winning trades",
           ],
           answer: 1,
           explain:
-            "Mistake costs concentrate heavily. One habit, one focused month, half the leak — that's why the taxonomy feeds the report card.",
+            "Rank the tags by lost R and take the top one. One habit, one focused month — that's why the taxonomy feeds the report card.",
         },
       ],
       appLinks: [

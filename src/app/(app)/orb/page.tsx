@@ -58,7 +58,7 @@ const fmtRvol = (v: number | null) => (v == null ? "—" : `${v.toFixed(2)}×`);
 const HEADS = [
   "Symbol",
   "Price",
-  "Day %",
+  "From open %",
   "OR High",
   "OR Low",
   "State",

@@ -148,7 +148,7 @@ export const frameModule: LearnModule = {
         {
           heading: "Why losers must stay at −1R",
           paragraphs: [
-            "The whole framework rests on the loss side being capped. One −4R loss (a widened stop, a 'it will come back' hold) wipes out ten +0.4R-expectancy trades of progress. Journal datasets from the major trade-tracking products show the same pattern: traders who move stops turn an intended −1R into −1.5R to −2R on average.",
+            "The whole framework rests on the loss side being capped. One −4R loss (a widened stop, a 'it will come back' hold) wipes out ten +0.4R-expectancy trades of progress. Widening a stop after entry does exactly that: the loss was sized at 1R and is now whatever the new distance makes it.",
             "Letting one loser run is not one mistake — it is paying away weeks of edge.",
           ],
         },
@@ -209,7 +209,7 @@ export const frameModule: LearnModule = {
           ],
           answer: 1,
           explain:
-            "Profit factor = gross wins ÷ gross losses; below 1.0 the setup is net-negative. The common product threshold: below 1.2 over 20+ trades, it goes back to simulation.",
+            "Profit factor = gross wins ÷ gross losses; below 1.0 the setup is net-negative. This course's threshold: below 1.2 over 20+ trades, it goes back to simulation.",
         },
       ],
       appLinks: [
@@ -322,7 +322,7 @@ export const frameModule: LearnModule = {
       slug: "stops-atr",
       title: "Stops: Structure + ATR",
       summary:
-        "Where stops actually belong: behind structure, distance-checked with ATR — and why a moved stop is the single most expensive mistake in journal datasets.",
+        "Where stops actually belong: behind structure, distance-checked with ATR — and why a moved stop breaks the arithmetic the sizing rests on.",
       minutes: 6,
       sections: [
         {
@@ -346,7 +346,7 @@ export const frameModule: LearnModule = {
         {
           heading: "The moved-stop tax",
           paragraphs: [
-            "Across the big journaling products' datasets, the most expensive tagged mistake is widening a stop after entry: an intended −1R loss becomes −1.5R to −2R on average. The psychology is always the same — the stop approach feels like 'about to be proven right if I just give it room'.",
+            "Widening a stop after entry turns an intended −1R loss into a bigger one: move the stop twice as far away and the same trade now loses 2R. The psychology is always the same — the stop approach feels like 'about to be proven right if I just give it room'.",
             "The probabilistic frame from lesson one already answered this: anything can happen on a single trade, and the premise HAS failed at that price. The trade that 'would have come back' is survivorship memory; the journal records the ones that didn't.",
           ],
         },
@@ -368,7 +368,7 @@ export const frameModule: LearnModule = {
         "A stop marks premise failure, not pain tolerance.",
         "Place it behind structure, buffered by ~0.5–1× ATR to clear routine noise.",
         "Wider stop ⇒ smaller size, same 1R. If that's unaffordable, skip the trade.",
-        "Widening a stop turns −1R into −1.5R to −2R on average — the most expensive tagged mistake in journal datasets.",
+        "Widening a stop grows the loss past the 1R the trade was sized for.",
         "Stops only ever move toward profit, behind new structure.",
       ],
       quiz: [
@@ -397,16 +397,16 @@ export const frameModule: LearnModule = {
             "ATR is the instrument's normal daily travel. Inside that band, getting stopped tells you nothing about the setup — you paid 1R to learn that prices wiggle.",
         },
         {
-          q: "Per journaling-product datasets, what does the average widened stop actually cost?",
+          q: "You move a stop from 5 points to 10 points below entry and are stopped out there. What did the trade cost?",
           options: [
-            "Nothing measurable",
-            "It turns an intended −1R into roughly −1.5R to −2R",
-            "About −10R per occurrence",
+            "1R: a stop is a stop",
+            "2R: twice the loss the position was sized for",
+            "Nothing until the trade is closed by hand",
             "It usually saves the trade",
           ],
           answer: 1,
           explain:
-            "The moved-stop tax is the most expensive mistake tag in aggregate. The trades that 'came back' are remembered; the journal records the rest.",
+            "1R is fixed by the stop you planned and sized for; twice the distance is twice the loss. The trades that 'came back' are remembered; the journal records the rest.",
         },
         {
           q: "Which stop adjustment is legitimate?",

@@ -15,8 +15,10 @@ import Grid from "@mui/material/Grid";
 import { Calculate, Assessment, Groups } from "@mui/icons-material";
 import MarkdownMessage from "@/components/ui/MarkdownMessage";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface DcfResult {
+  currency?: string;
   fairValuePerShare: number | null;
   currentPrice: number | null;
   upsidePct: number | null;
@@ -174,7 +176,7 @@ export default function StockAnalysisTab({ ticker }: { ticker: string }) {
                         Fair Value
                       </Typography>
                       <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                        ${dcf.fairValuePerShare.toFixed(2)}
+                        {formatPrice(dcf.fairValuePerShare, dcf.currency)}
                       </Typography>
                     </Box>
                     <Box>
@@ -226,8 +228,8 @@ export default function StockAnalysisTab({ ticker }: { ticker: string }) {
                     variant="caption"
                     sx={{ color: themeColors.textMuted, mt: 1, display: "block" }}
                   >
-                    Assumption-driven DCF (editable in API). Distinct from FMP&apos;s
-                    own DCF figure.
+                    Present value of the projected free cash flow divided by the shares; debt and cash are not added or
+                    taken off. Assumptions are editable in the API. Distinct from FMP&apos;s own DCF figure.
                   </Typography>
                 </>
               )}
@@ -255,7 +257,7 @@ export default function StockAnalysisTab({ ticker }: { ticker: string }) {
               ) : (
                 <>
                   <MetricRow
-                    label="Annual return"
+                    label="Mean return, annualised"
                     value={`${risk.annual_return.toFixed(2)}%`}
                   />
                   <MetricRow

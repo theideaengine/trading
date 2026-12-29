@@ -31,6 +31,7 @@ import {
 import { themeColors } from "@/lib/theme-constants";
 import {
   DEFAULT_BAND_PP,
+  monthLabel,
   monthReached,
   monthsBetween,
   project,
@@ -90,12 +91,6 @@ function writeStored(s: GoalsState) {
 /** 1.2K / 3.4M with the currency sign in front. */
 const compactAmount = (n: number, sign: string) =>
   `${n < 0 ? "−" : ""}${sign}${Math.abs(n).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 })}`;
-
-function addMonths(m: number): string {
-  const d = new Date();
-  d.setUTCMonth(d.getUTCMonth() + m);
-  return d.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
-}
 
 function Kpi({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
   return (
@@ -213,7 +208,7 @@ export default function GoalsPage() {
   const chartData =
     calc?.path.map((p) => ({
       month: p.month,
-      label: addMonths(p.month),
+      label: monthLabel(new Date(), p.month),
       value: Math.round(p.value),
       band: [Math.round(p.low), Math.round(p.high)] as [number, number],
       contributed: Math.round(p.contributed),
@@ -315,8 +310,8 @@ export default function GoalsPage() {
               <Typography variant="caption" sx={{ display: "block", color: themeColors.textMuted, mb: 1 }}>
                 {calc.reach === null
                   ? "The expected path does not reach the target within the horizon."
-                  : `Expected path reaches the target in ${addMonths(calc.reach)}${
-                      calc.reachLow === null ? "; the low band does not." : `; low band in ${addMonths(calc.reachLow)}.`
+                  : `Expected path reaches the target in ${monthLabel(new Date(), calc.reach)}${
+                      calc.reachLow === null ? "; the low band does not." : `; low band in ${monthLabel(new Date(), calc.reachLow)}.`
                     }`}
               </Typography>
               <Box sx={{ height: 340 }}>
@@ -335,7 +330,7 @@ export default function GoalsPage() {
                     <Line dataKey="value" stroke={themeColors.clay} strokeWidth={2} dot={false} isAnimationActive={false} />
                     <Line dataKey="contributed" stroke={axis} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
                     <ReferenceLine y={state.target} stroke={themeColors.olive} strokeDasharray="6 3" label={{ value: "target", fill: axis, fontSize: 12, position: "insideTopLeft" }} />
-                    <ReferenceLine x={addMonths(months)} stroke={themeColors.olive} strokeDasharray="2 4" />
+                    <ReferenceLine x={monthLabel(new Date(), months)} stroke={themeColors.olive} strokeDasharray="2 4" />
                   </ComposedChart>
                 </ResponsiveContainer>
               </Box>

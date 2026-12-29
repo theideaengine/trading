@@ -294,6 +294,26 @@ function classifyTrend(
   return "SIDEWAYS";
 }
 
+/** Daily bars to weekly closes: the last close of each Monday-to-Sunday week. */
+export function resampleWeekly(history: { date: string; close: number }[]): number[] {
+  const out: number[] = [];
+  let curKey = -1;
+  let curClose = 0;
+  for (const bar of history) {
+    if (!bar.close || bar.close <= 0) continue;
+    // Day 0 (1 January 1970) was a Thursday: three days on, the sevens start on Mondays.
+    const key = Math.floor((new Date(bar.date).getTime() / 86_400_000 + 3) / 7);
+    if (curKey === -1) curKey = key;
+    if (key !== curKey) {
+      out.push(curClose);
+      curKey = key;
+    }
+    curClose = bar.close;
+  }
+  if (curClose > 0) out.push(curClose);
+  return out;
+}
+
 /** Weekly trend from resampled weekly closes. Uses shorter MAs (10/20-week)
  * because a 1-year daily history only yields ~52 weekly bars. */
 export function classifyWeeklyTrend(weeklyCloses: number[]): Trend {

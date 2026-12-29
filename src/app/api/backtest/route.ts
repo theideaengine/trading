@@ -5,6 +5,7 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 import { standardRateLimit, rateLimitResponse } from "@/lib/rateLimit";
 import { getHistoricalPrices, getQuote } from "@/lib/services/yahooFinance";
 import { runBacktest, type StrategyId } from "@/lib/services/backtest";
+import { periodsPerYear } from "@/lib/services/analytics/returns";
 import { getCached, setCache, TTL } from "@/lib/services/cache";
 import { routeLogger as logger } from "@/lib/routeLogger";
 
@@ -54,7 +55,7 @@ export async function POST(request: NextRequest) {
     if (bars.length < 60)
       return apiError("Not enough price history to backtest", 400);
 
-    const result = runBacktest(bars, strategy as StrategyId, params);
+    const result = runBacktest(bars, strategy as StrategyId, params, periodsPerYear([sym]));
     const payload = { ticker: sym, period, currency: (await getQuote(sym))?.currency, ...result };
     await setCache(cacheKey, payload, TTL.SCREENER); // 1h
     return apiSuccess(payload);

@@ -37,24 +37,29 @@ const lastNum = (s: (number | null)[]): number | null => {
 };
 
 function pearson(a: number[], b: number[]): number | null {
-  const n = Math.min(a.length, b.length);
+  const n = a.length;
   if (n < 5) return null;
-  const x = a.slice(-n);
-  const y = b.slice(-n);
-  const mx = x.reduce((s, v) => s + v, 0) / n;
-  const my = y.reduce((s, v) => s + v, 0) / n;
+  const mx = a.reduce((s, v) => s + v, 0) / n;
+  const my = b.reduce((s, v) => s + v, 0) / n;
   let cov = 0;
   let vx = 0;
   let vy = 0;
   for (let i = 0; i < n; i++) {
-    const dx = x[i] - mx;
-    const dy = y[i] - my;
+    const dx = a[i] - mx;
+    const dy = b[i] - my;
     cov += dx * dy;
     vx += dx * dx;
     vy += dy * dy;
   }
   if (vx === 0 || vy === 0) return null;
   return cov / Math.sqrt(vx * vy);
+}
+
+/** Returns of both series between the same dates: exchanges and crypto do not trade on the same days. */
+function pairedReturns(a: Map<string, number>, b: Map<string, number>): [number[], number[]] {
+  const days = [...a.keys()].filter((d) => b.has(d)).sort().slice(-(CORR_WINDOW + 1));
+  const of = (m: Map<string, number>) => days.slice(1).map((d, i) => m.get(d)! / m.get(days[i])! - 1);
+  return [of(a), of(b)];
 }
 
 export async function computePortfolioRisk(
@@ -64,7 +69,7 @@ export async function computePortfolioRisk(
   const tickers = holdings.map((h) => h.ticker);
   const hist = new Map<
     string,
-    { closes: number[]; atr: number | null; price: number; currency: string; rate: number | null }
+    { closes: Map<string, number>; atr: number | null; price: number; currency: string; rate: number | null }
   >();
 
   const listings = new Map(holdings.map((h) => [h.ticker, h.listingCurrency]));
@@ -72,8 +77,9 @@ export async function computePortfolioRisk(
     try {
       const listed = listings.get(t);
       const bars = await getHistoricalPrices(quoteSymbol(t, listed), "1y");
-      const closes = bars.map((b) => b.close).filter((c) => c > 0);
-      if (closes.length === 0) return;
+      const priced = bars.filter((b) => b.close > 0);
+      const closes = new Map(priced.map((b) => [b.date, b.close]));
+      if (priced.length === 0) return;
       const a = lastNum(
         atr(
           bars.map((b) => b.high),
@@ -86,7 +92,7 @@ export async function computePortfolioRisk(
       // Without a quote of its own listing the history may be another share's: left out and named.
       const currency = quote?.currency || listed || "USD";
       const rate = !quote && listed ? null : await getRate(currency, base);
-      hist.set(t, { closes, atr: a, price: closes[closes.length - 1], currency, rate });
+      hist.set(t, { closes, atr: a, price: priced[priced.length - 1].close, currency, rate });
     } catch {
       /* skip */
     }
@@ -123,18 +129,11 @@ export async function computePortfolioRisk(
   const totalHeatPct = totalValue > 0 ? (totalRisk / totalValue) * 100 : 0;
 
   // Correlation matrix of daily returns over the recent window.
-  const returns = new Map<string, number[]>();
-  for (const t of tickers) {
-    const closes = hist.get(t)?.closes ?? [];
-    const slice = closes.slice(-(CORR_WINDOW + 1));
-    const r: number[] = [];
-    for (let i = 1; i < slice.length; i++) r.push(slice[i] / slice[i - 1] - 1);
-    returns.set(t, r);
-  }
+  const none = new Map<string, number>();
   const matrix = tickers.map((ti) =>
     tickers.map((tj) => {
       if (ti === tj) return 1;
-      const r = pearson(returns.get(ti) ?? [], returns.get(tj) ?? []);
+      const r = pearson(...pairedReturns(hist.get(ti)?.closes ?? none, hist.get(tj)?.closes ?? none));
       return r == null ? null : Math.round(r * 100) / 100;
     }),
   );

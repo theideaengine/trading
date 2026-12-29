@@ -72,7 +72,8 @@ export async function computeRelativeStrength(
   const fetchTargets = [...new Set([...tickers, ...neededEtfs])];
   await mapLimit(fetchTargets, CONCURRENCY, async (t) => {
     try {
-      const hist = await getHistoricalPrices(t, "1y");
+      // Two years: one year of bars is about 252, too few for a 12-month change.
+      const hist = await getHistoricalPrices(t, "2y");
       const closes = hist.map((h) => h.close).filter((c) => c > 0);
       if (closes.length > 0) closesByTicker.set(t, closes);
     } catch {

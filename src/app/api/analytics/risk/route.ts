@@ -4,7 +4,7 @@ import { verifyAuth } from "@/lib/auth";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { riskMetricsSchema } from "@/lib/validation/schemas";
 import { getCached, setCache, TTL } from "@/lib/services/cache";
-import { buildReturnsMatrix } from "@/lib/services/analytics/returns";
+import { buildReturnsMatrix, periodsPerYear } from "@/lib/services/analytics/returns";
 import { computeRiskMetrics } from "@/lib/services/analytics/riskMetrics";
 import { routeLogger as logger } from "@/lib/routeLogger";
 
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     matrix.tickers.forEach((t, i) => {
       const series = matrix.returns[i];
       if (series.length > 1) {
-        results[t] = computeRiskMetrics(series, riskFree);
+        results[t] = computeRiskMetrics(series, riskFree, periodsPerYear(matrix.tickers));
       }
     });
 

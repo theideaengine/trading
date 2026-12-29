@@ -6,6 +6,11 @@
 
 import { getHistoricalPrices } from "../yahooFinance";
 
+/** Returns per year of a basket: crypto trades every day, shares on about 252. A mixed basket is aligned on share days. */
+export function periodsPerYear(tickers: string[]): number {
+  return tickers.length > 0 && tickers.every((t) => /-(USD|EUR|GBP|USDT)$/i.test(t)) ? 365 : 252;
+}
+
 export type Period = "1mo" | "3mo" | "6mo" | "1y" | "2y" | "5y";
 
 export interface ReturnsMatrix {
@@ -14,20 +19,6 @@ export interface ReturnsMatrix {
   dates: string[];
   /** returns[i] = daily-return series for tickers[i], aligned to dates */
   returns: number[][];
-}
-
-/** Simple daily returns from a close-price series: r_t = p_t/p_{t-1} - 1 */
-function toReturns(closeByDate: Map<string, number>): Map<string, number> {
-  const entries = [...closeByDate.entries()].sort((a, b) =>
-    a[0] < b[0] ? -1 : 1,
-  );
-  const out = new Map<string, number>();
-  for (let i = 1; i < entries.length; i++) {
-    const prev = entries[i - 1][1];
-    const curr = entries[i][1];
-    if (prev > 0) out.set(entries[i][0], curr / prev - 1);
-  }
-  return out;
 }
 
 /**
@@ -54,7 +45,7 @@ export async function buildReturnsMatrix(
         for (const p of prices) {
           if (p.close > 0) closeByDate.set(p.date, p.close);
         }
-        byTicker.set(t, toReturns(closeByDate));
+        byTicker.set(t, closeByDate);
       }
     }),
   );
@@ -62,18 +53,10 @@ export async function buildReturnsMatrix(
     (t) => byTicker.get(t) ?? new Map<string, number>(),
   );
 
-  // Intersect dates across all tickers.
-  let commonDates: string[] | null = null;
-  for (const m of perTicker) {
-    const ds = [...m.keys()];
-    commonDates =
-      commonDates === null
-        ? ds
-        : commonDates.filter((d) => m.has(d));
-  }
-  const dates = (commonDates ?? []).sort((a, b) => (a < b ? -1 : 1));
-
-  const returns = perTicker.map((m) => dates.map((d) => m.get(d) as number));
+  // Align the closes first and take the returns between shared dates, so no ticker loses the days in between.
+  const shared = [...(perTicker[0]?.keys() ?? [])].filter((d) => perTicker.every((m) => m.has(d))).sort();
+  const dates = shared.slice(1);
+  const returns = perTicker.map((m) => dates.map((d, i) => m.get(d)! / m.get(shared[i])! - 1));
 
   return { tickers: upper, dates, returns };
 }

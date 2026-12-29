@@ -4,7 +4,7 @@ import { verifyAuth } from "@/lib/auth";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { optimizationSchema } from "@/lib/validation/schemas";
 import { getCached, setCache, TTL } from "@/lib/services/cache";
-import { buildReturnsMatrix } from "@/lib/services/analytics/returns";
+import { buildReturnsMatrix, periodsPerYear } from "@/lib/services/analytics/returns";
 import { optimizePortfolio } from "@/lib/services/analytics/optimization";
 import { routeLogger as logger } from "@/lib/routeLogger";
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = optimizePortfolio(matrix.tickers, matrix.returns, riskFree);
+    const result = optimizePortfolio(matrix.tickers, matrix.returns, riskFree, 50, periodsPerYear(matrix.tickers));
     await setCache(cacheKey, result, TTL.ANALYTICS);
     return apiSuccess(result);
   } catch (error) {

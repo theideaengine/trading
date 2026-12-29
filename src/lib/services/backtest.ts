@@ -43,7 +43,7 @@ export interface BTWarning {
 }
 
 export interface BTDiagnostics {
-  /** Sample length in calendar years (252 trading days == 1). */
+  /** Sample length in calendar years (252 share trading days, or 365 crypto days, == 1). */
   years: number;
   /** Deepest peak-to-trough fall in buy & hold — proxies whether the window
    * contains a real bear market or only one benign regime. */
@@ -171,6 +171,7 @@ export function runBacktest(
   bars: Bar[],
   strategy: StrategyId,
   params: Partial<BacktestParams> = {},
+  barsPerYear = 252,
 ): BacktestResult {
   const p = { ...DEFAULT_PARAMS, ...params };
   const n = bars.length;
@@ -241,7 +242,7 @@ export function runBacktest(
   const sumLoss = Math.abs(losses.reduce((s, t) => s + t.returnPct, 0));
   const totalReturnPct = (equity - 1) * 100;
   const buyHoldReturnPct = (hold - 1) * 100;
-  const years = n / 252;
+  const years = n / barsPerYear;
   const cagr = years > 0 && equity > 0 ? (Math.pow(equity, 1 / years) - 1) * 100 : 0;
 
   const exposurePct = n > 1 ? (barsInPos / (n - 1)) * 100 : 0;

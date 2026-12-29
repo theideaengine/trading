@@ -24,7 +24,8 @@ describe("instrument registry", () => {
     const x = instrumentFor("ZZZ");
     expect(x.known).toBe(false);
     expect(x.kind).toBe("equity");
-    expect(x.underlying).toEqual({ OTHER: 1 });
+    expect(x.underlying).toEqual({ USD: 1 });
+    expect(instrumentFor("ZZZ.L").underlying).toEqual({ OTHER: 1 });
     expect(instrumentFor("^FOO").kind).toBe("index");
     expect(instrumentFor("DOGE-USD").kind).toBe("crypto");
   });

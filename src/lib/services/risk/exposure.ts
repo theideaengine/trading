@@ -284,7 +284,7 @@ export function computeExposure(input: ExposureInput): ExposureResult {
         currency: c,
         label:
           c === "OTHER"
-            ? "Non-USD mix inside global funds (approx.)"
+            ? "Not US dollar: listings elsewhere and the non-US part of global funds (approx.)"
             : c === "USD"
               ? "US dollar (incl. gold, commodities and crypto, priced in USD)"
               : c,

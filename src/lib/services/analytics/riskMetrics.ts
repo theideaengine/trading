@@ -55,17 +55,18 @@ const round = (x: number, dp: number) => {
 export function computeRiskMetrics(
   returns: number[],
   riskFreeRate = 0.04,
+  periods = TRADING_DAYS,
 ): RiskMetrics {
   const n = returns.length;
-  const annualReturn = mean(returns) * TRADING_DAYS;
-  const annualVol = std(returns) * Math.sqrt(TRADING_DAYS);
+  const annualReturn = mean(returns) * periods;
+  const annualVol = std(returns) * Math.sqrt(periods);
 
   const sharpe =
     annualVol > 0 ? (annualReturn - riskFreeRate) / annualVol : 0;
 
-  const downside = returns.filter((r) => r < 0);
-  const downsideStd =
-    downside.length > 0 ? std(downside) * Math.sqrt(TRADING_DAYS) : 0;
+  // Downside deviation against the target (the daily risk-free rate), over all returns.
+  const target = riskFreeRate / periods;
+  const downsideStd = n > 0 ? Math.sqrt((returns.reduce((s, r) => s + Math.min(0, r - target) ** 2, 0) / n) * periods) : 0;
   const sortino =
     downsideStd > 0 ? (annualReturn - riskFreeRate) / downsideStd : 0;
 

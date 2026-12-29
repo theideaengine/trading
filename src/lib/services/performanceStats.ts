@@ -16,7 +16,6 @@
 import { MIN_ANNUALISE_DAYS } from "./returns";
 
 export const MIN_RISK_POINTS = 30;
-const TRADING_DAYS = 252;
 const DAY_MS = 86_400_000;
 
 export interface ValuePoint {
@@ -103,7 +102,7 @@ export function computePerformanceStats(
       ? "no usable daily step in the window"
       : `window is ${spanDays} day${spanDays === 1 ? "" : "s"} — under a year is not annualised`;
 
-  // Risk: daily-return based (mean/σ × √252), so a short span never compounds into a huge number.
+  // Risk: daily-return based (mean/σ × √ steps a year), so a short span never compounds into a huge number.
   let volatilityPct: number | null = null;
   let sharpe: number | null = null;
   let sortino: number | null = null;
@@ -114,11 +113,13 @@ export function computePerformanceStats(
     const n = returns.length;
     const mean = returns.reduce((s, r) => s + r, 0) / n;
     const sd = Math.sqrt(returns.reduce((s, r) => s + (r - mean) ** 2, 0) / (n - 1));
-    const rfDaily = riskFreePct / 100 / TRADING_DAYS;
+    // Snapshots can be every day, weekends included, or irregular: annualise with the steps a year this series has.
+    const perYear = spanDays > 0 ? Math.min(365, (n * 365.25) / spanDays) : 252;
+    const rfDaily = riskFreePct / 100 / perYear;
     const downside = Math.sqrt(returns.reduce((s, r) => s + Math.min(0, r - rfDaily) ** 2, 0) / n);
-    volatilityPct = sd * Math.sqrt(TRADING_DAYS) * 100;
-    sharpe = sd > 0 ? ((mean - rfDaily) / sd) * Math.sqrt(TRADING_DAYS) : null;
-    sortino = downside > 0 ? ((mean - rfDaily) / downside) * Math.sqrt(TRADING_DAYS) : null;
+    volatilityPct = sd * Math.sqrt(perYear) * 100;
+    sharpe = sd > 0 ? ((mean - rfDaily) / sd) * Math.sqrt(perYear) : null;
+    sortino = downside > 0 ? ((mean - rfDaily) / downside) * Math.sqrt(perYear) : null;
     if (sharpe === null) riskNote = "no variation in the daily returns";
   }
 

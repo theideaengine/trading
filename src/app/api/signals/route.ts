@@ -10,6 +10,7 @@ import {
   computeSignal,
   rankSignals,
   classifyWeeklyTrend,
+  resampleWeekly,
   confluenceOf,
   type Signal,
 } from "@/lib/services/signals";
@@ -153,23 +154,4 @@ async function scanTickers(tickers: string[]): Promise<{
   });
 
   return { signals, skipped };
-}
-
-/** Resample daily bars to weekly closes (last close per 7-day bucket). */
-function resampleWeekly(history: { date: string; close: number }[]): number[] {
-  const out: number[] = [];
-  let curKey = -1;
-  let curClose = 0;
-  for (const bar of history) {
-    if (!bar.close || bar.close <= 0) continue;
-    const key = Math.floor(new Date(bar.date).getTime() / (7 * 86_400_000));
-    if (curKey === -1) curKey = key;
-    if (key !== curKey) {
-      out.push(curClose);
-      curKey = key;
-    }
-    curClose = bar.close;
-  }
-  if (curClose > 0) out.push(curClose);
-  return out;
 }

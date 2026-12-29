@@ -162,7 +162,9 @@ export function instrumentFor(ticker: string): Instrument & { known: boolean } {
   return {
     priceSymbol: key,
     kind,
-    underlying: { OTHER: 1 },
+    // A plain ticker is a US listing (dollars); one that names another exchange, or a foreign index, is not.
+    underlying: /\.[A-Z]{1,4}$|^\^/.test(key) ? { OTHER: 1 } : { USD: 1 },
+    underlyingApprox: true,
     theme: "Other",
     earnings: kind === "equity",
     known: false,

@@ -98,6 +98,12 @@ export function monthReached(path: ProjectionPoint[], target: number, key: "valu
   return null;
 }
 
+/** "Feb 2027": the calendar month `months` after `from`. Counted from the first of the month, so the 31st skips none. */
+export function monthLabel(from: Date, months: number): string {
+  const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, 1));
+  return d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 /** Whole months from `from` to `to` (calendar months, day-of-month aware). */
 export function monthsBetween(from: Date, to: Date): number {
   let m = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());

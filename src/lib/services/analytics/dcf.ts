@@ -3,6 +3,8 @@
 
 import { getQuote } from "../yahooFinance";
 import { getCashFlow } from "../fmp";
+import { getRate } from "../forex";
+import { toMajorCurrency } from "../fxUnits";
 
 export interface DcfAssumptions {
   growthRate: number; // FCF growth during projection
@@ -13,6 +15,8 @@ export interface DcfAssumptions {
 
 export interface DcfResult {
   ticker: string;
+  /** Currency of the price and the fair value: the one the share trades in. */
+  currency?: string;
   currentPrice: number | null;
   fairValuePerShare: number | null;
   enterpriseValue: number | null;
@@ -37,11 +41,15 @@ const round = (x: number, dp: number) => {
   return Math.round(x * f) / f;
 };
 
-/** Source base FCF (FMP cash-flow) + shares (marketCap/price from Yahoo). */
+/** Source base FCF (FMP cash-flow) + shares (marketCap/price from Yahoo). The cash flow comes in the company's
+ * reporting currency and is converted into the one the share trades in; market cap is in pounds where the price is in
+ * pence. */
 export async function getDcfInputs(ticker: string): Promise<{
   fcf: number | null;
   shares: number | null;
   currentPrice: number | null;
+  currency: string;
+  error?: string;
 }> {
   const upper = ticker.toUpperCase();
   const [quote, cashflows] = await Promise.all([
@@ -60,12 +68,22 @@ export async function getDcfInputs(ticker: string): Promise<{
   }
 
   const price = quote?.price ?? null;
+  const currency = quote?.currency ?? "";
+  const { code, toMajor } = toMajorCurrency(currency);
   const shares =
     quote && quote.marketCap > 0 && price && price > 0
-      ? quote.marketCap / price
+      ? quote.marketCap / (price * toMajor)
       : null;
 
-  return { fcf, shares, currentPrice: price };
+  const reported = cf?.reportedCurrency;
+  if (fcf !== null && reported && code && reported !== code) {
+    const rate = await getRate(reported, code);
+    if (rate === null)
+      return { fcf: null, shares, currentPrice: price, currency, error: `The company reports in ${reported} and there is no exchange rate to ${code}.` };
+    fcf *= rate;
+  }
+
+  return { fcf, shares, currentPrice: price, currency };
 }
 
 /** Core DCF math — deterministic FCF projection + Gordon terminal value. */
@@ -116,10 +134,11 @@ export async function computeDcf(
 ): Promise<DcfResult> {
   const assumptions = { ...DEFAULT_DCF, ...overrides };
   const upper = ticker.toUpperCase();
-  const { fcf, shares, currentPrice } = await getDcfInputs(upper);
+  const { fcf, shares, currentPrice, currency, error } = await getDcfInputs(upper);
 
   const base: DcfResult = {
     ticker: upper,
+    currency,
     currentPrice,
     fairValuePerShare: null,
     enterpriseValue: null,
@@ -131,6 +150,7 @@ export async function computeDcf(
     projectedFcf: [],
   };
 
+  if (error) return { ...base, error };
   if (!fcf || fcf <= 0 || !shares) {
     return {
       ...base,
@@ -145,11 +165,13 @@ export async function computeDcf(
   }
 
   const v = dcfValuation(fcf, shares, assumptions);
+  // The valuation is in the major unit (pounds); the price may be in the minor one (pence).
+  const perShare = v.fairValuePerShare / toMajorCurrency(currency).toMajor;
   let upsidePct: number | null = null;
   let verdict: DcfResult["verdict"] = null;
   if (currentPrice && currentPrice > 0) {
     upsidePct =
-      ((v.fairValuePerShare - currentPrice) / currentPrice) * 100;
+      ((perShare - currentPrice) / currentPrice) * 100;
     verdict =
       upsidePct > 10
         ? "Undervalued"
@@ -160,7 +182,7 @@ export async function computeDcf(
 
   return {
     ...base,
-    fairValuePerShare: round(v.fairValuePerShare, 2),
+    fairValuePerShare: round(perShare, 2),
     enterpriseValue: round(v.enterpriseValue, 0),
     pvProjectedFcf: round(v.pvProjectedFcf, 0),
     pvTerminalValue: round(v.pvTerminalValue, 0),

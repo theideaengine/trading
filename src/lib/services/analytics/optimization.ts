@@ -82,16 +82,16 @@ interface Annualized {
   trace: number;
 }
 
-function annualize(returns: number[][]): Annualized {
-  const meanAnn = returns.map((r) => mean(r) * TRADING_DAYS);
+function annualize(returns: number[][], periods: number): Annualized {
+  const meanAnn = returns.map((r) => mean(r) * periods);
   const covDaily = covariance(returns);
   const n = covDaily.length;
   // Annualize + ridge regularization to avoid singular covariance.
   let trace = 0;
-  for (let i = 0; i < n; i++) trace += covDaily[i][i] * TRADING_DAYS;
+  for (let i = 0; i < n; i++) trace += covDaily[i][i] * periods;
   const ridge = (trace / n) * 1e-6;
   const covAnn = covDaily.map((row, i) =>
-    row.map((c, j) => c * TRADING_DAYS + (i === j ? ridge : 0)),
+    row.map((c, j) => c * periods + (i === j ? ridge : 0)),
   );
   return { meanAnn, covAnn, trace };
 }
@@ -110,21 +110,37 @@ function stats(
 
 const ITERS = 8000;
 
-function minVariance(a: Annualized, target?: number): number[] {
+/**
+ * The portfolio with the least `variance − tilt × return` (tilt 0 = minimum variance). Accelerated projected
+ * gradient: the problem is convex and the step 1 / (2 × trace) is never too long, so it converges. Walking the tilt
+ * up traces the efficient frontier from the minimum-variance portfolio to the asset with the highest return.
+ */
+function tilted(a: Annualized, tilt: number): number[] {
   const n = a.meanAnn.length;
-  let w = new Array(n).fill(1 / n);
   const step = 1 / (2 * (a.trace || 1));
-  const penalty = 100; // for the optional return-target constraint
+  let w: number[] = new Array(n).fill(1 / n);
+  let y = w;
+  let t = 1;
   for (let k = 0; k < ITERS; k++) {
-    const grad = matVec(a.covAnn, w).map((x) => 2 * x);
-    if (target !== undefined) {
-      const ret = dot(w, a.meanAnn);
-      const c = 2 * penalty * (ret - target);
-      for (let i = 0; i < n; i++) grad[i] += c * a.meanAnn[i];
-    }
-    w = projectSimplex(w.map((x, i) => x - step * grad[i]));
+    const grad = matVec(a.covAnn, y).map((x, i) => 2 * x - tilt * a.meanAnn[i]);
+    const next = projectSimplex(y.map((x, i) => x - step * grad[i]));
+    const tNext = (1 + Math.sqrt(1 + 4 * t * t)) / 2;
+    // Restart the momentum when it points uphill.
+    const uphill = dot(grad, next.map((x, i) => x - w[i])) > 0;
+    y = uphill ? next : next.map((x, i) => x + ((t - 1) / tNext) * (x - w[i]));
+    t = uphill ? 1 : tNext;
+    w = next;
   }
   return w;
+}
+
+/** The smallest tilt at which everything sits in the highest-return asset. */
+function fullTilt(a: Annualized): number {
+  const best = a.meanAnn.indexOf(Math.max(...a.meanAnn));
+  return a.meanAnn.reduce((top, m, j) => {
+    const gain = a.meanAnn[best] - m;
+    return gain > 1e-9 ? Math.max(top, (2 * (a.covAnn[best][best] - a.covAnn[best][j])) / gain) : top;
+  }, 0);
 }
 
 function maxSharpe(a: Annualized, riskFree: number): number[] {
@@ -183,28 +199,24 @@ export function optimizePortfolio(
   returns: number[][],
   riskFree = 0.04,
   frontierPoints = 50,
+  periods = TRADING_DAYS,
 ): OptimizationResult {
-  const a = annualize(returns);
+  const a = annualize(returns, periods);
   const n = tickers.length;
 
   const msW = maxSharpe(a, riskFree);
-  const mvW = minVariance(a);
+  const mvW = tilted(a, 0);
   const eqW = new Array(n).fill(1 / n);
 
   const msS = stats(msW, a, riskFree);
   const mvS = stats(mvW, a, riskFree);
   const eqS = stats(eqW, a, riskFree);
 
-  const minRet = Math.min(...a.meanAnn);
-  const maxRet = Math.max(...a.meanAnn);
+  const top = fullTilt(a);
   const frontier: Array<{ return: number; volatility: number }> = [];
   for (let i = 0; i < frontierPoints; i++) {
-    const target =
-      frontierPoints > 1
-        ? minRet + ((maxRet - minRet) * i) / (frontierPoints - 1)
-        : minRet;
-    const w = minVariance(a, target);
-    const s = stats(w, a, riskFree);
+    const share = frontierPoints > 1 ? i / (frontierPoints - 1) : 0;
+    const s = stats(tilted(a, top * share * share), a, riskFree);
     frontier.push({
       return: round(s.return * 100, 2),
       volatility: round(s.volatility * 100, 2),

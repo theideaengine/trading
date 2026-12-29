@@ -83,7 +83,8 @@ function analyze(bars: CryptoBar[], now: number): Metrics | null {
   const priorByDay = new Map<number, number>();
   for (const b of bars) {
     const ds = dayStart(b.time);
-    if (ds === todayStart) continue;
+    // Today, and the oldest day when the bars start part-way through it: a part day would make the baseline too low.
+    if (ds === todayStart || ds < bars[0].time) continue;
     if (b.time - ds < elapsed) {
       priorByDay.set(ds, (priorByDay.get(ds) ?? 0) + b.volume);
     }

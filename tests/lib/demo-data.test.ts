@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { setupSchema } from "@/lib/validation/schemas";
-import { DEMO_LOTS, DEMO_POSITIONS, DEMO_TRADES, demoSnapshots } from "@/lib/demo-data";
+import { DEMO_CASH_FLOWS, DEMO_DIVIDENDS, DEMO_HISTORY_DAYS, DEMO_LOTS, DEMO_POSITIONS, DEMO_TRADES, demoSnapshots } from "@/lib/demo-data";
 
 describe("demo data", () => {
   it("trades add up to the positions, per ticker and average cost", () => {
@@ -31,13 +31,47 @@ describe("demo data", () => {
     }
   });
 
-  it("snapshots are repeatable, daily and not a straight line", () => {
-    const a = demoSnapshots();
-    expect(a).toEqual(demoSnapshots());
-    expect(a).toHaveLength(90);
-    expect(a[0].daysAgo).toBe(89);
-    expect(a[89].daysAgo).toBe(0);
-    expect(new Set(a.map((s) => s.totalValue)).size).toBeGreaterThan(60);
+  it("the history is the positions at each day's close, so it agrees with what they are worth", () => {
+    const days = ["2031-03-03", "2031-03-04"];
+    const prices = new Map(DEMO_POSITIONS.map((p) => [p.ticker, new Map(days.map((d) => [d, 100]))]));
+    const shares = DEMO_POSITIONS.reduce((s, p) => s + p.shares, 0);
+    const cost = DEMO_POSITIONS.reduce((s, p) => s + p.shares * p.avgCost, 0);
+    expect(demoSnapshots(days, prices, () => 0.5)).toEqual(days.map((date) => ({ date, totalValue: shares * 100, totalCost: cost * 0.5 })));
+  });
+
+  it("a day without a price for every position is left out, never counted short", () => {
+    const prices = new Map(DEMO_POSITIONS.map((p) => [p.ticker, new Map([["2031-03-04", 100]])]));
+    prices.get(DEMO_POSITIONS[0].ticker)!.set("2031-03-03", 100);
+    expect(demoSnapshots(["2031-03-03", "2031-03-04"], prices, () => 1).map((s) => s.date)).toEqual(["2031-03-04"]);
+  });
+
+  it("a buy fee is split over the open and the closed lot, and the realised figures follow", () => {
+    for (const p of DEMO_POSITIONS) {
+      const buys = DEMO_TRADES.filter((t) => t.ticker === p.ticker && t.side === "BUY").reduce((s, t) => s + t.fees, 0);
+      expect(DEMO_LOTS.filter((l) => l.ticker === p.ticker).reduce((s, l) => s + l.fees, 0), p.ticker).toBeCloseTo(buys, 4);
+    }
+    const gain = (ticker: string) => {
+      const l = DEMO_LOTS.find((x) => x.ticker === ticker && x.closePrice !== undefined)!;
+      return Math.round((l.shares * (l.closePrice! - l.costBasis) - l.fees - 1) * 100) / 100;
+    };
+    expect([gain("AAPL"), gain("KO"), gain("JNJ")]).toEqual([348.67, 78.67, 158]);
+  });
+
+  it("a dividend is paid on the shares held on that day", () => {
+    for (const d of DEMO_DIVIDENDS) {
+      const held = DEMO_TRADES.filter((t) => t.ticker === d.ticker && t.daysAgo > d.exDaysAgo).reduce((s, t) => s + (t.side === "BUY" ? t.shares : -t.shares), 0);
+      expect(d.shares, `${d.ticker} ${d.exDaysAgo}`).toBe(held);
+    }
+  });
+
+  it("deposits cover every purchase, and about what stays invested is left after the withdrawal", () => {
+    // 0.85 to 0.89 euro per dollar: the range of the trade days.
+    for (const trade of DEMO_TRADES) {
+      const paid = DEMO_TRADES.filter((t) => t.daysAgo >= trade.daysAgo).reduce((s, t) => s + (t.side === "BUY" ? t.shares * t.price + t.fees : -(t.shares * t.price - t.fees)), 0);
+      const inBank = DEMO_CASH_FLOWS.filter((c) => c.daysAgo >= trade.daysAgo).reduce((s, c) => s + c.amount, 0);
+      expect(inBank, `${trade.ticker} ${trade.daysAgo}`).toBeGreaterThanOrEqual(paid * 0.85);
+    }
+    expect(DEMO_CASH_FLOWS.every((c) => c.daysAgo > DEMO_HISTORY_DAYS)).toBe(true);
   });
 });
 

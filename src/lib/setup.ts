@@ -5,12 +5,15 @@ import { hashPassword } from "./auth-core";
 import { DEFAULT_BASE_CURRENCY, type BaseCurrency } from "./currencies";
 import { journalDir } from "./journalDir";
 import { prisma, type Tx } from "./prisma";
+import { closesInBase, dayRates } from "./services/pricesInBase";
+import { getHistoricalPrices } from "./services/yahooFinance";
 import {
   DEMO_ALERTS,
   DEMO_BASE_CURRENCY,
   DEMO_CASH_FLOWS,
   DEMO_CURRENCY,
   DEMO_DIVIDENDS,
+  DEMO_HISTORY_DAYS,
   DEMO_LOTS,
   DEMO_POSITIONS,
   DEMO_TRADES,
@@ -81,12 +84,33 @@ const day = (daysAgo: number, today: Date): Date => {
   return d;
 };
 
+/** The demo's value history from real closing prices; empty when the prices cannot be read (nothing is invented). */
+async function demoHistory(today: Date) {
+  try {
+    const tickers = DEMO_POSITIONS.map((p) => p.ticker);
+    const [bars, rates] = await Promise.all([
+      Promise.all(tickers.map((t) => getHistoricalPrices(t, "6mo"))),
+      dayRates([DEMO_CURRENCY], DEMO_BASE_CURRENCY),
+    ]);
+    const rate = rates.get(DEMO_CURRENCY);
+    if (!rate) return [];
+    const first = day(DEMO_HISTORY_DAYS, today).toISOString().slice(0, 10);
+    const now = day(0, today).toISOString().slice(0, 10);
+    const days = [...new Set(bars.flat().map((b) => b.date))].filter((d) => d >= first && d < now).sort();
+    const prices = new Map(tickers.map((t, i) => [t, closesInBase(bars[i], days, rate)]));
+    return demoSnapshots(days, prices, rate);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The demo user with its data; an existing one is opened again. Nobody can sign in to it with a
  * password: the password is random and not kept, so the session made here is the only way in.
  */
 export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
   const passwordHash = await hashPassword(randomBytes(32).toString("hex"));
+  const history = await demoHistory(today);
   return guarded(async (tx) => {
     const there = await tx.user.findUnique({ where: { email: DEMO_EMAIL }, select: { id: true, email: true, role: true } });
     if (there?.role === "DEMO") return { id: there.id, email: there.email };
@@ -145,7 +169,7 @@ export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
           openDate: day(l.openDaysAgo, today),
           shares: l.shares,
           costBasis: l.costBasis,
-          fees: 1,
+          fees: l.fees,
           method: "FIFO",
           status: closed ? "CLOSED" : "OPEN",
           currency: DEMO_CURRENCY,
@@ -154,7 +178,7 @@ export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
                 closeDate: day(l.closeDaysAgo!, today),
                 closePrice: l.closePrice,
                 closeFees: 1,
-                realizedGain: Math.round((l.shares * (l.closePrice! - l.costBasis) - 2) * 100) / 100,
+                realizedGain: Math.round((l.shares * (l.closePrice! - l.costBasis) - l.fees - 1) * 100) / 100,
               }
             : {}),
         };
@@ -188,9 +212,9 @@ export async function openDemo(today: Date = new Date()): Promise<SetupUser> {
       })),
     });
     await tx.portfolioSnapshot.createMany({
-      data: demoSnapshots().map((s) => ({
+      data: history.map((s) => ({
         portfolioId,
-        date: day(s.daysAgo, today),
+        date: new Date(`${s.date}T00:00:00Z`),
         totalValue: s.totalValue,
         totalCost: s.totalCost,
         cashFlow: 0,

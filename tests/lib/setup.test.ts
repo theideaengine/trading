@@ -91,6 +91,13 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 vi.mock("@/lib/auth-core", () => ({ hashPassword: vi.fn(async (p: string) => `hash:${p.length}`) }));
+// Made-up closes for every calendar day up to 15 June 2031: no test reaches the price feed.
+vi.mock("@/lib/services/yahooFinance", () => ({
+  getQuote: vi.fn(async () => null),
+  getHistoricalPrices: vi.fn(async (ticker: string) =>
+    Array.from({ length: 120 }, (_, i) => ({ date: new Date(Date.UTC(2031, 5, 15) - i * 86_400_000).toISOString().slice(0, 10), close: ticker.endsWith("=X") ? 0.9 : 100 })),
+  ),
+}));
 
 import { createOwner, needsSetup, openDemo, SetupDoneError } from "@/lib/setup";
 
@@ -129,7 +136,10 @@ describe("openDemo", () => {
     expect(db.alerts).toHaveLength(DEMO_ALERTS.length);
     expect(db.watchlists).toHaveLength(1);
     expect((db.watchlists[0] as { name: string }).name).toBe(DEMO_WATCHLIST.name);
-    expect(db.snapshots).toHaveLength(90);
+    // 89 days before today; today's own snapshot is taken by the app.
+    expect(db.snapshots).toHaveLength(89);
+    const shares = DEMO_POSITIONS.reduce((s, p) => s + p.shares, 0);
+    expect((db.snapshots[0] as { totalValue: number }).totalValue).toBeCloseTo(shares * 100 * 0.9, 2);
   });
 
   it("dates trades relative to the given day", async () => {

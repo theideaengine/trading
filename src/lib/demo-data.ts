@@ -24,6 +24,8 @@ export interface DemoLot {
   ticker: string;
   shares: number;
   costBasis: number;
+  /** This lot's share of the buy fee: a buy that was partly sold is split over both lots. */
+  fees: number;
   openDaysAgo: number;
   /** Closed lots only. */
   closeDaysAgo?: number;
@@ -69,17 +71,17 @@ export const DEMO_TRADES: DemoTrade[] = [
 
 /** Lots that match DEMO_TRADES: the open remainder per ticker and the three closed sales. */
 export const DEMO_LOTS: DemoLot[] = [
-  { ticker: "AAPL", shares: 20, costBasis: 150, openDaysAgo: 400 },
-  { ticker: "AAPL", shares: 10, costBasis: 150, openDaysAgo: 400, closeDaysAgo: 120, closePrice: 185 },
-  { ticker: "MSFT", shares: 10, costBasis: 300, openDaysAgo: 380 },
-  { ticker: "KO", shares: 40, costBasis: 58, openDaysAgo: 370 },
-  { ticker: "KO", shares: 20, costBasis: 58, openDaysAgo: 370, closeDaysAgo: 90, closePrice: 62 },
-  { ticker: "JNJ", shares: 15, costBasis: 155, openDaysAgo: 300 },
-  { ticker: "JNJ", shares: 10, costBasis: 140, openDaysAgo: 560, closeDaysAgo: 430, closePrice: 156 },
-  { ticker: "PG", shares: 12, costBasis: 145, openDaysAgo: 260 },
-  { ticker: "V", shares: 8, costBasis: 240, openDaysAgo: 220 },
-  { ticker: "SPY", shares: 6, costBasis: 480, openDaysAgo: 200 },
-  { ticker: "GLD", shares: 10, costBasis: 190, openDaysAgo: 180 },
+  { ticker: "AAPL", shares: 20, costBasis: 150, fees: 0.6667, openDaysAgo: 400 },
+  { ticker: "AAPL", shares: 10, costBasis: 150, fees: 0.3333, openDaysAgo: 400, closeDaysAgo: 120, closePrice: 185 },
+  { ticker: "MSFT", shares: 10, costBasis: 300, fees: 1, openDaysAgo: 380 },
+  { ticker: "KO", shares: 40, costBasis: 58, fees: 0.6667, openDaysAgo: 370 },
+  { ticker: "KO", shares: 20, costBasis: 58, fees: 0.3333, openDaysAgo: 370, closeDaysAgo: 90, closePrice: 62 },
+  { ticker: "JNJ", shares: 15, costBasis: 155, fees: 1, openDaysAgo: 300 },
+  { ticker: "JNJ", shares: 10, costBasis: 140, fees: 1, openDaysAgo: 560, closeDaysAgo: 430, closePrice: 156 },
+  { ticker: "PG", shares: 12, costBasis: 145, fees: 1, openDaysAgo: 260 },
+  { ticker: "V", shares: 8, costBasis: 240, fees: 1, openDaysAgo: 220 },
+  { ticker: "SPY", shares: 6, costBasis: 480, fees: 1, openDaysAgo: 200 },
+  { ticker: "GLD", shares: 10, costBasis: 190, fees: 1, openDaysAgo: 180 },
 ];
 
 export const DEMO_DIVIDENDS: DemoDividend[] = [
@@ -88,14 +90,19 @@ export const DEMO_DIVIDENDS: DemoDividend[] = [
   { ticker: "PG", shares: 12, grossRate: 1.0, exDaysAgo: 50 },
   { ticker: "AAPL", shares: 20, grossRate: 0.25, exDaysAgo: 40 },
   { ticker: "MSFT", shares: 10, grossRate: 0.75, exDaysAgo: 30 },
-  { ticker: "KO", shares: 40, grossRate: 0.5, exDaysAgo: 165 },
+  { ticker: "KO", shares: 60, grossRate: 0.5, exDaysAgo: 165 },
   { ticker: "SPY", shares: 6, grossRate: 1.8, exDaysAgo: 45 },
 ];
 
-/** Deposits into the account, in EUR (day offsets are before today). */
+/**
+ * Money in (+) and out (−) of the account, in EUR (day offsets are before today). The deposits cover every purchase on
+ * its day, and the withdrawal takes out what the sales brought back, so little cash is left beside the positions.
+ */
 export const DEMO_CASH_FLOWS: { daysAgo: number; amount: number; note: string }[] = [
-  { daysAgo: 402, amount: 10000, note: "Demo deposit" },
-  { daysAgo: 220, amount: 3000, note: "Demo deposit" },
+  { daysAgo: 565, amount: 4000, note: "Demo deposit" },
+  { daysAgo: 405, amount: 8000, note: "Demo deposit" },
+  { daysAgo: 275, amount: 7000, note: "Demo deposit" },
+  { daysAgo: 90, amount: -3100, note: "Demo withdrawal" },
 ];
 
 export const DEMO_WATCHLIST = { name: "Demo watchlist", items: [
@@ -110,28 +117,34 @@ export const DEMO_ALERTS = [
   { ticker: "KO", condition: "PRICE_BELOW", threshold: 20, notes: "Example alert (never triggers)" },
 ];
 
-function random(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+/** How far back the demo's daily history goes. The holdings do not change inside this window. */
+export const DEMO_HISTORY_DAYS = 89;
 
 /**
- * 90 daily account values in EUR: a random walk with a mild upward drift and one recoverable dip,
- * so the performance page shows believable volatility instead of a straight line.
+ * The demo's daily account values: the demo positions at each day's real closing price, so the history agrees with what
+ * the positions are worth today. `prices` and `costRate` are in the demo's base currency. Today is left out (the app
+ * takes its own snapshot), and so is any day without a price for every position.
  */
-export function demoSnapshots(days = 90): { daysAgo: number; totalValue: number; totalCost: number }[] {
-  const rnd = random(2026);
-  const out: { daysAgo: number; totalValue: number; totalCost: number }[] = [];
-  let value = 14_500;
-  for (let i = days - 1; i >= 0; i--) {
-    const z = (rnd() + rnd() + rnd() - 1.5) * 2;
-    const dip = i <= 55 && i >= 50 ? -0.006 : 0;
-    value *= 1 + 0.0015 + 0.009 * z + dip;
-    out.push({ daysAgo: i, totalValue: Math.round(value), totalCost: 13_000 });
+export function demoSnapshots(
+  days: string[],
+  prices: Map<string, Map<string, number>>,
+  costRate: (day: string) => number,
+): { date: string; totalValue: number; totalCost: number }[] {
+  const out: { date: string; totalValue: number; totalCost: number }[] = [];
+  for (const date of days) {
+    let value = 0;
+    let cost = 0;
+    let complete = true;
+    for (const p of DEMO_POSITIONS) {
+      const close = prices.get(p.ticker)?.get(date);
+      if (close === undefined) {
+        complete = false;
+        break;
+      }
+      value += p.shares * close;
+      cost += p.shares * p.avgCost * costRate(date);
+    }
+    if (complete) out.push({ date, totalValue: Math.round(value * 100) / 100, totalCost: Math.round(cost * 100) / 100 });
   }
   return out;
 }

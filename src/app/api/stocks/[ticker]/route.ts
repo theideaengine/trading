@@ -27,7 +27,7 @@ export async function GET(
     getProfile(upper),
     getRatios(upper, 1),
     getDCFValue(upper),
-    usListed ? getKeyStats(upper) : Promise.resolve(null),
+    getKeyStats(upper),
   ]);
 
   if (!quote) return apiError("Stock not found", 404);
@@ -35,8 +35,9 @@ export async function GET(
   return apiSuccess({
     quote,
     profile,
-    ratios: ratios[0] || null,
+    // The provider's ratio list has no return on equity: it is Yahoo's, as on the compare page.
+    ratios: ratios[0] ? { ...ratios[0], returnOnEquity: ratios[0].returnOnEquity ?? keyStats?.returnOnEquity ?? null } : null,
     dcfValue: dcf,
-    shortInterest: keyStats?.shortInterest ?? null,
+    shortInterest: usListed ? (keyStats?.shortInterest ?? null) : null,
   });
 }

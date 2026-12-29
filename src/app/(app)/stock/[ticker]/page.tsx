@@ -484,7 +484,8 @@ export default function StockPage({
                   {[
                     ["P/E", ratios.peRatio?.toFixed(1)],
                     ["P/B", ratios.pbRatio?.toFixed(1)],
-                    ["ROE", pct(ratios.returnOnEquity)],
+                    // No row rather than a permanent "N/A" when neither source has it.
+                    ...(typeof ratios.returnOnEquity === "number" ? [["ROE", pct(ratios.returnOnEquity)]] : []),
                     ["D/E", ratios.debtEquityRatio?.toFixed(2)],
                     ["Current Ratio", ratios.currentRatio?.toFixed(2)],
                     ["Gross Margin", pct(ratios.grossProfitMargin)],

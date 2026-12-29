@@ -32,6 +32,7 @@ export async function GET() {
     // Aggregate positions by ticker, preserving DB sector info
     const holdingsMap = new Map<string, number>();
     const listings = new Map<string, string | null>();
+    const brokerPrices = new Map<string, number>();
     const dbSectorMap = new Map<
       string,
       { sector: string | null; industry: string | null }
@@ -41,6 +42,7 @@ export async function GET() {
       for (const pos of portfolio.positions) {
         const p = pos as PositionWithSector;
         listings.set(p.ticker, listings.get(p.ticker) ?? listingCurrency(pos, portfolio.trades));
+        if (pos.valueCurrency && pos.currentPrice) brokerPrices.set(p.ticker, pos.currentPrice);
         holdingsMap.set(p.ticker, (holdingsMap.get(p.ticker) || 0) + p.shares);
         // Use DB sector if available (first one wins for duplicate tickers)
         if (p.sector && !dbSectorMap.get(p.ticker)?.sector) {
@@ -64,7 +66,7 @@ export async function GET() {
 
     const [profiles, quotes] = await Promise.all([
       Promise.all(tickersNeedingProfile.map((t) => getProfile(t))),
-      Promise.all(tickers.map((t) => getListedQuote(t, listings.get(t)))),
+      Promise.all(tickers.map((t) => getListedQuote(t, listings.get(t), brokerPrices.get(t)))),
     ]);
 
     // Build profile lookup for tickers that needed FMP

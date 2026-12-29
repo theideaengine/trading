@@ -24,9 +24,11 @@ export async function GET() {
 
     const holdingsMap = new Map<string, number>();
     const listings = new Map<string, string | null>();
+    const brokerPrices = new Map<string, number>();
     for (const portfolio of portfolios) {
       for (const pos of portfolio.positions) {
         listings.set(pos.ticker, listings.get(pos.ticker) ?? listingCurrency(pos, portfolio.trades));
+        if (pos.valueCurrency && pos.currentPrice) brokerPrices.set(pos.ticker, pos.currentPrice);
         holdingsMap.set(
           pos.ticker,
           (holdingsMap.get(pos.ticker) || 0) + pos.shares,
@@ -56,7 +58,7 @@ export async function GET() {
     const [upcomingCal, recentCal, quotes] = await Promise.all([
       getDividendCalendar(fmt(today), fmt(future)),
       getDividendCalendar(fmt(past), fmt(today)),
-      Promise.all(tickers.map((t) => getListedQuote(t, listings.get(t)))),
+      Promise.all(tickers.map((t) => getListedQuote(t, listings.get(t), brokerPrices.get(t)))),
     ]);
 
     const base = await getBaseCurrency(userId);

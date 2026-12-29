@@ -20,6 +20,16 @@ export function sameListing(quoteCcy: string, listingCcy?: string | null): boole
   return !listingCcy || toMajorCurrency(quoteCcy).code === toMajorCurrency(listingCcy).code;
 }
 
+/**
+ * A broker row carries the broker's own price. A quote far from it is another listing under the same letters (a London
+ * line quoted in dollars against the US share), and the broker's figure stands.
+ */
+export function samePrice(quotePrice: number, quoteCcy: string, brokerPrice: number | null | undefined, brokerCcy: string): boolean {
+  if (!brokerPrice || brokerPrice <= 0) return true;
+  const ratio = (quotePrice * toMajorCurrency(quoteCcy).toMajor) / (brokerPrice * toMajorCurrency(brokerCcy).toMajor);
+  return ratio > 0.7 && ratio < 1.43;
+}
+
 /** The currency a stored position trades in: the broker's own for a synced row, else that of its trades. Null = not known. */
 export function listingCurrency(
   pos: { ticker: string; currency: string; valueCurrency?: string | null },

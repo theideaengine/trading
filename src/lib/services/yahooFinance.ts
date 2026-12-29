@@ -267,6 +267,18 @@ export async function getHistoricalPrices(
   }
 }
 
+/** The symbols Yahoo lists under an ISIN, every kind of instrument. Empty when it knows none or cannot be asked. */
+export async function searchByIsin(isin: string): Promise<string[]> {
+  if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin)) return [];
+  try {
+    const result = await yahooFinance.search(isin);
+    return ((result.quotes || []) as Array<{ symbol?: string }>).flatMap((q) => (q.symbol ? [q.symbol] : []));
+  } catch (error) {
+    logger.warn("Yahoo ISIN search failed", { isin, error: String(error) });
+    return [];
+  }
+}
+
 export async function searchStocks(
   query: string,
 ): Promise<

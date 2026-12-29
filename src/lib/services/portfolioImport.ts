@@ -38,6 +38,8 @@ export interface ParsedImport {
   /** Account currency detected from the export (Trading212 only). */
   accountCurrency?: string;
   warnings?: string[];
+  /** ticker → ISIN, where the file names it (Trading212). */
+  isins?: Record<string, string>;
 }
 
 /** Order executions only. Dividends, interest, deposits, withdrawals, card
@@ -83,6 +85,8 @@ export function parseTrading212CSV(csv: string): ParsedImport {
   const header = parseCSVLine(lines[0]).map((h) => h.replace(/"/g, "").trim());
   const find = (pred: (h: string) => boolean) => header.findIndex(pred);
   const tickerIdx = find((h) => h === "Ticker");
+  const isinIdx = find((h) => h === "ISIN");
+  const isins: Record<string, string> = {};
   const actionIdx = find((h) => h === "Action");
   const sharesIdx = find((h) => h.startsWith("No. of shares"));
   const priceIdx = find((h) => h.startsWith("Price / share"));
@@ -128,6 +132,8 @@ export function parseTrading212CSV(csv: string): ParsedImport {
     if (!ticker) continue;
     const shares = num(cols[sharesIdx]) ?? 0;
     if (!(shares > 0)) continue;
+    const isin = cols[isinIdx]?.trim();
+    if (isin) isins[ticker] = isin;
 
     const side: "buy" | "sell" = m[2].toLowerCase() === "sell" ? "sell" : "buy";
     const price = num(cols[priceIdx]) ?? 0;
@@ -246,7 +252,7 @@ export function parseTrading212CSV(csv: string): ParsedImport {
     }
   }
 
-  return { positions, trades, closedLots, accountCurrency, warnings };
+  return { positions, trades, closedLots, accountCurrency, warnings, isins };
 }
 
 /**

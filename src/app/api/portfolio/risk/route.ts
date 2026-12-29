@@ -20,16 +20,18 @@ export async function GET() {
     const portfolios = await prisma.portfolio.findMany({
       where: { userId },
       include: {
-        positions: { select: { ticker: true, shares: true, currency: true, valueCurrency: true } },
+        positions: { select: { ticker: true, shares: true, currency: true, valueCurrency: true, currentPrice: true } },
         trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
       },
     });
 
     const byTicker = new Map<string, number>();
     const listings = new Map<string, string | null>();
+    const brokerPrices = new Map<string, number>();
     for (const p of portfolios) {
       for (const pos of p.positions) {
         listings.set(pos.ticker, listings.get(pos.ticker) ?? listingCurrency(pos, p.trades));
+        if (pos.valueCurrency && pos.currentPrice) brokerPrices.set(pos.ticker, pos.currentPrice);
         byTicker.set(pos.ticker, (byTicker.get(pos.ticker) || 0) + pos.shares);
       }
     }
@@ -38,6 +40,7 @@ export async function GET() {
       ticker,
       shares,
       listingCurrency: listings.get(ticker),
+      brokerPrice: brokerPrices.get(ticker),
     }));
     if (holdings.length === 0) {
       return apiSuccess({

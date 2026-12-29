@@ -7,6 +7,7 @@ import {
   parseIBKRCSV,
   type ParsedImport,
 } from "@/lib/services/portfolioImport";
+import { resolveListings } from "@/lib/services/importListings";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { checkDeclaredSize } from "@/lib/uploadSize";
 import { routeLogger as logger } from "@/lib/routeLogger";
@@ -123,14 +124,21 @@ export async function POST(request: NextRequest) {
     if (!parser) return apiError(`Broker "${broker}" not supported yet`, 400);
 
     const csv = await file.text();
-    const parsed = parser.parse(csv);
+    const read = parser.parse(csv);
 
-    if (parsed.positions.length === 0 && parsed.trades.length === 0) {
+    if (read.positions.length === 0 && read.trades.length === 0) {
       return apiError(
         `Could not parse CSV. Check the format matches ${parser.label}.`,
         400,
       );
     }
+
+    const { parsed, unmatched } = await resolveListings(read);
+    if (unmatched.length)
+      parsed.warnings = [
+        ...(parsed.warnings ?? []),
+        `${unmatched.join(", ")}: no listing matches the ISIN, so these holdings have no price and stay out of the totals.`,
+      ];
 
     return await createPortfolio(userId, name.slice(0, 100), broker, parsed);
   } catch (error) {

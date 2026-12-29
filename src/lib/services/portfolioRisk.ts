@@ -63,7 +63,7 @@ function pairedReturns(a: Map<string, number>, b: Map<string, number>): [number[
 }
 
 export async function computePortfolioRisk(
-  holdings: { ticker: string; shares: number; listingCurrency?: string | null }[],
+  holdings: { ticker: string; shares: number; listingCurrency?: string | null; brokerPrice?: number | null }[],
   base: string,
 ): Promise<PortfolioRisk> {
   const tickers = holdings.map((h) => h.ticker);
@@ -88,7 +88,7 @@ export async function computePortfolioRisk(
           14,
         ),
       );
-      const quote = await getListedQuote(t, listed);
+      const quote = await getListedQuote(t, listed, holdings.find((h) => h.ticker === t)?.brokerPrice);
       // Without a quote of its own listing the history may be another share's: left out and named.
       const currency = quote?.currency || listed || "USD";
       const rate = !quote && listed ? null : await getRate(currency, base);

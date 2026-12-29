@@ -15,7 +15,7 @@ import {
   type ProxyKey,
 } from "./instruments";
 import { normalizeCurrency, unitValue, type Series } from "./series";
-import { listingCurrency, quoteSymbol, sameListing } from "../listing";
+import { listingCurrency, quoteSymbol, samePrice, sameListing } from "../listing";
 import type { LoadedSeries } from "./data";
 
 export type BookKind = "actual";
@@ -105,6 +105,7 @@ export async function loadActualBook(
     usedCost: boolean;
     parts: { account: string; shares: number; hold: "shares" | "cfd" }[];
     listing: string | null;
+    brokerPrice: number | null;
   };
   const byTicker = new Map<string, Agg>();
   const notes: string[] = [];
@@ -136,6 +137,7 @@ export async function loadActualBook(
         usedCost: p.currentPrice == null,
         parts: [{ account: p.portfolioName, shares: p.shares, hold: p.hold }],
         listing: p.listing,
+        brokerPrice: p.valueCurrency ? p.currentPrice : null,
       });
     }
     if (p.currentPrice == null && !priceOf(instrumentFor(key).priceSymbol)) {
@@ -149,7 +151,7 @@ export async function loadActualBook(
     let value = a.fallbackValue;
     let source: "latest close" | "mirror price" | "cost basis" = a.usedCost ? "cost basis" : "mirror price";
     let priceDate: string | null = null;
-    if (loaded && loaded.lastClose != null && sameListing(loaded.currency, a.listing)) {
+    if (loaded && loaded.lastClose != null && sameListing(loaded.currency, a.listing) && (!a.listing || samePrice(loaded.lastClose, loaded.currency, a.brokerPrice, a.listing))) {
       const rate = baseRate(loaded.currency, loaded.lastCloseDate);
       if (rate) {
         value = a.shares * loaded.lastClose * rate;

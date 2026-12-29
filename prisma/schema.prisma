@@ -147,6 +147,8 @@ model Position {
   currentPrice  Decimal? @db.Decimal(20, 8) @map("current_price")
   marketValue   Decimal? @db.Decimal(20, 8) @map("market_value")
   unrealizedPnl Decimal? @db.Decimal(20, 8) @map("unrealized_pnl")
+  /// Currency of marketValue + unrealizedPnl when a broker sync wrote them (its account currency); null = typed by hand, in `currency`.
+  valueCurrency String? @map("value_currency")
   sector        String?
   industry      String?
   portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)

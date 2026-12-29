@@ -57,6 +57,7 @@ export async function fetchRatesFor(
     currencies.add(acct);
     for (const pos of p.positions) {
       currencies.add(pos.currency || base);
+      if (pos.valueCurrency) currencies.add(pos.valueCurrency);
       const q = quotes.get(pos.ticker);
       if (q?.currency) currencies.add(q.currency);
     }

@@ -15,11 +15,10 @@ import type { PortfolioInput } from "@/lib/services/portfolioValuation";
  *    without an FX rate are left out and listed in the response.
  */
 
-/** The `portfolio_snapshots.date` a snapshot taken at `now` gets: local midnight (the container runs UTC). */
+/** The `portfolio_snapshots.date` a snapshot taken at `now` gets: the local calendar day, as UTC midnight.
+ * The column is a plain date and Prisma stores the UTC day, so local midnight east of UTC landed one day early. */
 export function snapshotDay(now: Date = new Date()): Date {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  return day;
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 }
 
 export interface SnapshotResult {
@@ -56,6 +55,7 @@ export async function takeSnapshots(userId: string | null, now: Date = new Date(
       currentPrice: pos.currentPrice,
       marketValue: pos.marketValue,
       unrealizedPnl: pos.unrealizedPnl,
+      valueCurrency: pos.valueCurrency,
     })),
     realizedByCurrency: [],
   }));

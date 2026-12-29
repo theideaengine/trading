@@ -259,3 +259,33 @@ describe("valuePortfolios", () => {
     expect(r.totals.realized).toBe(190);
   });
 });
+
+describe("rows written by a broker sync: value + P&L in the account currency (made-up values)", () => {
+  // 10 shares bought at $100 when a dollar cost €0.80 (paid €800), now $120 at €0.90 = €1,080.
+  const synced = pos({
+    ticker: "ABC", shares: 10, avgCost: 100, currentPrice: 120,
+    marketValue: 1080, unrealizedPnl: 280, valueCurrency: "EUR",
+  });
+
+  it("does not convert a euro value to euros again in a hand-kept book", () => {
+    const r = valuePortfolios([book({ id: "m", broker: "manual", accountValue: 1100, positions: [synced] })], new Map(), rate);
+    expect(r.totals.exposure).toBe(1080);
+    expect(r.totals.unrealizedPL).toBe(280);
+    expect(r.totals.costBasis).toBe(800);
+    // The prices of the row stay in the share's own currency.
+    expect(r.portfolios[0].positions[0]).toMatchObject({ positionCurrency: "USD", currentPrice: 120, marketValue: 1200 });
+  });
+
+  it("shows the broker's own euro result in a live book, and follows the live price from there", () => {
+    const live = book({ id: "l", positions: [synced] });
+    const q = (price: number) => new Map<string, QuoteInput>([["ABC", { price, change: 0, changePercent: 0, currency: "USD" }]]);
+    expect(valuePortfolios([live], q(120), rate).totals.unrealizedPL).toBe(280);
+    expect(valuePortfolios([live], q(130), rate).totals.unrealizedPL).toBe(370);
+  });
+
+  it("a typed row (no value currency) is still read in its own currency", () => {
+    const typed = pos({ ticker: "ABC", shares: 10, avgCost: 100, currentPrice: 120, marketValue: 1200, unrealizedPnl: 200 });
+    const r = valuePortfolios([book({ id: "m", broker: "manual", accountValue: 1, positions: [typed] })], new Map(), rate);
+    expect(r.totals.unrealizedPL).toBe(180);
+  });
+});

@@ -7,6 +7,9 @@
  *    account's value, so positions never add up to a manual book's value.
  *  - An imported/live portfolio is worth the sum of its positions at the live
  *    quote.
+ *  - A row written by a broker sync carries the broker's own value and P&L in the ACCOUNT currency
+ *    (`valueCurrency`). Its cost is value − P&L: what was really paid, at the exchange rate of the
+ *    purchase days, not the cost at today's rate.
  *  - Every amount is converted to the totals currency (the user's base currency)
  *    before any cross-portfolio sum. A row
  *    whose currency has no FX rate is EXCLUDED from the totals and reported —
@@ -35,6 +38,8 @@ export interface PositionInput {
   currentPrice: number | null;
   marketValue: number | null;
   unrealizedPnl: number | null;
+  /** Currency of marketValue + unrealizedPnl when a broker sync wrote them; null = typed, in `currency`. */
+  valueCurrency?: string | null;
 }
 
 export interface PortfolioInput {
@@ -175,7 +180,14 @@ export function valuePortfolios(
       const currentPrice = isManual
         ? (pos.currentPrice ?? pos.avgCost)
         : (quote?.price ?? pos.avgCost);
-      const marketValue = isManual
+      // Set when a broker sync wrote the row: its stored value + P&L are in this currency, its prices are not.
+      const syncedCcy = pos.marketValue !== null ? (pos.valueCurrency ?? null) : null;
+      // What was paid, in the account currency, by the broker's own books.
+      const paid =
+        syncedCcy && pos.marketValue !== null && pos.unrealizedPnl !== null
+          ? pos.marketValue - pos.unrealizedPnl
+          : null;
+      const marketValue = isManual && !syncedCcy
         ? (pos.marketValue ?? pos.shares * currentPrice)
         : pos.shares * currentPrice;
       const costBasis = pos.shares * pos.avgCost;
@@ -186,16 +198,23 @@ export function valuePortfolios(
       const rCostBase = rate(costCcy, base);
       const rValTotal = rate(valueCcy, totalsCcy);
       const rCostTotal = rate(costCcy, totalsCcy);
+      const rPaidBase = paid !== null ? rate(syncedCcy!, base) : null;
+      const rPaidTotal = paid !== null ? rate(syncedCcy!, totalsCcy) : null;
+      // A manual book is never re-priced, so a synced row in it is worth what the broker said.
+      const brokerValue = isManual && syncedCcy ? pos.marketValue : null;
+      const rBrokerBase = brokerValue !== null ? rate(syncedCcy!, base) : null;
+      const rBrokerTotal = brokerValue !== null ? rate(syncedCcy!, totalsCcy) : null;
 
       // Manual rows: the typed P&L is in the row currency (same as its price).
-      const typedPL = isManual ? pos.unrealizedPnl : null;
+      const typedPL = isManual && !syncedCcy ? pos.unrealizedPnl : null;
 
       let convertedMarketValue: number | null = null;
       let convertedCostBasis: number | null = null;
       let convertedUnrealizedPL: number | null = null;
       if (rValBase !== null && rCostBase !== null) {
-        convertedMarketValue = marketValue * rValBase;
-        convertedCostBasis = costBasis * rCostBase;
+        convertedMarketValue =
+          brokerValue !== null && rBrokerBase !== null ? brokerValue * rBrokerBase : marketValue * rValBase;
+        convertedCostBasis = paid !== null && rPaidBase !== null ? paid * rPaidBase : costBasis * rCostBase;
         convertedUnrealizedPL =
           typedPL !== null
             ? typedPL * rValBase
@@ -212,8 +231,8 @@ export function valuePortfolios(
       }
 
       if (rValTotal !== null && rCostTotal !== null) {
-        const mvT = marketValue * rValTotal;
-        const cT = costBasis * rCostTotal;
+        const mvT = brokerValue !== null && rBrokerTotal !== null ? brokerValue * rBrokerTotal : marketValue * rValTotal;
+        const cT = paid !== null && rPaidTotal !== null ? paid * rPaidTotal : costBasis * rCostTotal;
         positionsTotal += mvT;
         costTotal += cT;
         plTotal += typedPL !== null ? typedPL * rValTotal : mvT - cT;
@@ -226,7 +245,8 @@ export function valuePortfolios(
 
       const sameCcy = valueCcy === costCcy;
       const unrealizedPL =
-        typedPL ?? (sameCcy ? marketValue - costBasis : (convertedUnrealizedPL ?? 0));
+        typedPL ??
+        (sameCcy && paid === null ? marketValue - costBasis : (convertedUnrealizedPL ?? 0));
       const unrealizedPLPercent =
         convertedUnrealizedPL !== null && convertedCostBasis !== null
           ? pct(convertedUnrealizedPL, convertedCostBasis)
@@ -247,7 +267,12 @@ export function valuePortfolios(
         positionCurrency: valueCcy,
         costCurrency: costCcy,
         fxMissing,
-        valueInTotals: rValTotal !== null ? marketValue * rValTotal : null,
+        valueInTotals:
+          brokerValue !== null && rBrokerTotal !== null
+            ? brokerValue * rBrokerTotal
+            : rValTotal !== null
+              ? marketValue * rValTotal
+              : null,
         convertedMarketValue,
         convertedCostBasis,
         convertedUnrealizedPL,

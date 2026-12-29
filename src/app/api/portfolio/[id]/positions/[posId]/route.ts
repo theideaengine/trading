@@ -50,6 +50,15 @@ export async function PATCH(
           unrealizedPnl: data.unrealizedPnl,
         }),
         marketValue,
+        // An edited row is a typed one: its figures are in the row's own currency from here on.
+        ...(existing.valueCurrency && {
+          valueCurrency: null,
+          marketValue: data.marketValue ?? shares * currentPrice,
+          unrealizedPnl:
+            data.unrealizedPnl === undefined || data.unrealizedPnl === existing.unrealizedPnl
+              ? null
+              : data.unrealizedPnl,
+        }),
       },
     });
     return apiSuccess(position);

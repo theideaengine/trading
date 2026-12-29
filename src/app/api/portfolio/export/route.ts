@@ -53,7 +53,8 @@ export async function GET(request: NextRequest) {
         ? p.shares * p.currentPrice
         : (p.marketValue ?? 0);
       const unrealizedPL =
-        p.unrealizedPnl ??
+        // A synced row stores the profit in the account currency; this file is in the position's currency.
+        (p.valueCurrency ? null : p.unrealizedPnl) ??
         (p.currentPrice ? (p.currentPrice - p.avgCost) * p.shares : 0);
 
       return [

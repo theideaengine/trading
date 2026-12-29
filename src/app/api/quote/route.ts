@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getQuote } from "@/lib/services/yahooFinance";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { verifyAuth } from "@/lib/auth";
+import { tickerParamSchema } from "@/lib/validation/schemas";
 
 /** GET /api/quote?symbols=AMD,NVDA,^NDX - batch live quotes for the ticker
  * strip. One call per poll instead of N. Unresolved symbols are silently
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
       raw
         .split(",")
         .map((s) => s.trim().toUpperCase())
-        .filter(Boolean),
+        .filter((s) => tickerParamSchema.safeParse(s).success),
     ),
   ].slice(0, 30);
 

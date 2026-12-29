@@ -54,6 +54,7 @@ export async function GET() {
         currentPrice: pos.currentPrice,
         marketValue: pos.marketValue,
         unrealizedPnl: pos.unrealizedPnl,
+        valueCurrency: pos.valueCurrency,
       })),
       realizedByCurrency: [],
     }));

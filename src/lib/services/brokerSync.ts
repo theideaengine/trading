@@ -739,7 +739,7 @@ export async function applySnapshot(
     await tx.position.deleteMany({ where: { portfolioId: book.id } });
     if (snap.positions.length) {
       await tx.position.createMany({
-        data: snap.positions.map((p) => ({ ...p, portfolioId: book.id })),
+        data: snap.positions.map((p) => ({ ...p, valueCurrency: snap.currency, portfolioId: book.id })),
       });
     }
     await tx.portfolio.update({

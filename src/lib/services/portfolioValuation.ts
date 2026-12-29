@@ -14,9 +14,12 @@
  *    before any cross-portfolio sum. A row
  *    whose currency has no FX rate is EXCLUDED from the totals and reported —
  *    never added in its native currency, never assumed to be 1.0.
+ *  - A live row without a quote of its own listing is worth what the broker said; without that it has NO price:
+ *    it is left out of the totals and reported, never counted at cost or at another listing's price.
  */
 
-import type { RateFn } from "./fxUnits";
+import { toMajorCurrency, type RateFn } from "./fxUnits";
+import { quoteSymbol, sameListing } from "./listing";
 
 /** Totals currency when the caller does not name one: what every installation used before the base currency became a choice. */
 export const TOTALS_CURRENCY = "EUR";
@@ -40,6 +43,8 @@ export interface PositionInput {
   unrealizedPnl: number | null;
   /** Currency of marketValue + unrealizedPnl when a broker sync wrote them; null = typed, in `currency`. */
   valueCurrency?: string | null;
+  /** Currency the share trades in (listing.ts), when known: a quote in another currency is another listing. */
+  listingCurrency?: string | null;
 }
 
 export interface PortfolioInput {
@@ -74,6 +79,14 @@ export interface ValuedPosition {
   costCurrency: string;
   /** True when a needed FX rate is missing — row shown natively, left out of totals. */
   fxMissing: boolean;
+  /** True for a live row with neither a quote nor a broker value: shown without a price, left out of totals. */
+  unpriced: boolean;
+  /** Day change, cost and profit in the totals currency. */
+  dailyChangeInTotals: number;
+  costInTotals: number | null;
+  unrealizedPLInTotals: number | null;
+  /** True when cost and value are converted at the same rate today, so the profit leaves the exchange rate out. */
+  fxLeftOut: boolean;
   /** Market value in the totals currency (the base currency); null when no rate is known. */
   valueInTotals: number | null;
   convertedMarketValue: number | null;
@@ -103,6 +116,8 @@ export interface ValuedPortfolio {
   valueSource: ValueSource;
   /** What the portfolio is worth, in the totals currency; null when it can't be valued. */
   value: number | null;
+  /** Uninvested cash of a live book in its base currency (0 for a manual book, whose account value holds it). */
+  cashInBase: number;
   /** Manual books: position notional in the totals currency (information, not value). */
   exposure: number;
   includedInTotals: boolean;
@@ -139,6 +154,7 @@ export function valuePortfolios(
 ): ValuationResult {
   const warnings: string[] = [];
   const missing = new Map<string, Set<string>>(); // currency → affected names
+  const noPrice: string[] = [];
   const noteMissing = (ccy: string, what: string) => {
     const set = missing.get(ccy) ?? new Set<string>();
     set.add(what);
@@ -170,16 +186,18 @@ export function valuePortfolios(
     let plTotal = 0;
     let dailyTotal = 0;
     let positionsExcluded = 0;
+    let positionsUnpriced = 0;
 
     const positions: ValuedPosition[] = p.positions.map((pos) => {
-      const quote = isManual ? undefined : quotes.get(pos.ticker);
+      const found = isManual ? undefined : quotes.get(quoteSymbol(pos.ticker, pos.listingCurrency));
+      const quote = found && sameListing(found.currency, pos.listingCurrency) ? found : undefined;
       const costCcy = pos.currency || base;
       // Manual rows are typed in one currency; live rows are valued in the
       // quote's currency (falling back to cost when no quote came back).
       const valueCcy = quote ? quote.currency || costCcy : costCcy;
       const currentPrice = isManual
         ? (pos.currentPrice ?? pos.avgCost)
-        : (quote?.price ?? pos.avgCost);
+        : (quote?.price ?? pos.currentPrice ?? pos.avgCost);
       // Set when a broker sync wrote the row: its stored value + P&L are in this currency, its prices are not.
       const syncedCcy = pos.marketValue !== null ? (pos.valueCurrency ?? null) : null;
       // What was paid, in the account currency, by the broker's own books.
@@ -187,6 +205,7 @@ export function valuePortfolios(
         syncedCcy && pos.marketValue !== null && pos.unrealizedPnl !== null
           ? pos.marketValue - pos.unrealizedPnl
           : null;
+      const unpriced = !isManual && !quote && !syncedCcy;
       const marketValue = isManual && !syncedCcy
         ? (pos.marketValue ?? pos.shares * currentPrice)
         : pos.shares * currentPrice;
@@ -200,8 +219,8 @@ export function valuePortfolios(
       const rCostTotal = rate(costCcy, totalsCcy);
       const rPaidBase = paid !== null ? rate(syncedCcy!, base) : null;
       const rPaidTotal = paid !== null ? rate(syncedCcy!, totalsCcy) : null;
-      // A manual book is never re-priced, so a synced row in it is worth what the broker said.
-      const brokerValue = isManual && syncedCcy ? pos.marketValue : null;
+      // A manual book is never re-priced, and a live row may have no quote: then a synced row is worth what the broker said.
+      const brokerValue = (isManual || !quote) && syncedCcy ? pos.marketValue : null;
       const rBrokerBase = brokerValue !== null ? rate(syncedCcy!, base) : null;
       const rBrokerTotal = brokerValue !== null ? rate(syncedCcy!, totalsCcy) : null;
 
@@ -211,7 +230,7 @@ export function valuePortfolios(
       let convertedMarketValue: number | null = null;
       let convertedCostBasis: number | null = null;
       let convertedUnrealizedPL: number | null = null;
-      if (rValBase !== null && rCostBase !== null) {
+      if (!unpriced && rValBase !== null && rCostBase !== null) {
         convertedMarketValue =
           brokerValue !== null && rBrokerBase !== null ? brokerValue * rBrokerBase : marketValue * rValBase;
         convertedCostBasis = paid !== null && rPaidBase !== null ? paid * rPaidBase : costBasis * rCostBase;
@@ -220,8 +239,11 @@ export function valuePortfolios(
             ? typedPL * rValBase
             : convertedMarketValue - convertedCostBasis;
       }
-      const fxMissing = convertedMarketValue === null;
-      if (fxMissing) {
+      const fxMissing = !unpriced && convertedMarketValue === null;
+      if (unpriced) {
+        positionsUnpriced++;
+        noPrice.push(`${pos.ticker} (${p.name})`);
+      } else if (fxMissing) {
         const ccy = rValBase === null ? valueCcy : costCcy;
         noteMissing(ccy, `${p.name}/${pos.ticker}`);
       } else {
@@ -230,12 +252,18 @@ export function valuePortfolios(
         dailyBase += dailyChange * rValBase!;
       }
 
-      if (rValTotal !== null && rCostTotal !== null) {
+      let costInTotals: number | null = null;
+      let unrealizedPLInTotals: number | null = null;
+      if (unpriced) {
+        // Neither value nor cost: a profit of zero would be a made-up figure.
+      } else if (rValTotal !== null && rCostTotal !== null) {
         const mvT = brokerValue !== null && rBrokerTotal !== null ? brokerValue * rBrokerTotal : marketValue * rValTotal;
         const cT = paid !== null && rPaidTotal !== null ? paid * rPaidTotal : costBasis * rCostTotal;
         positionsTotal += mvT;
         costTotal += cT;
-        plTotal += typedPL !== null ? typedPL * rValTotal : mvT - cT;
+        costInTotals = cT;
+        unrealizedPLInTotals = typedPL !== null ? typedPL * rValTotal : mvT - cT;
+        plTotal += unrealizedPLInTotals;
         dailyTotal += dailyChange * rValTotal;
       } else {
         positionsExcluded++;
@@ -244,21 +272,22 @@ export function valuePortfolios(
       }
 
       const sameCcy = valueCcy === costCcy;
-      const unrealizedPL =
-        typedPL ??
-        (sameCcy && paid === null ? marketValue - costBasis : (convertedUnrealizedPL ?? 0));
+      const unrealizedPL = unpriced
+        ? 0
+        : (typedPL ??
+          (sameCcy && paid === null ? marketValue - costBasis : (convertedUnrealizedPL ?? 0)));
       const unrealizedPLPercent =
         convertedUnrealizedPL !== null && convertedCostBasis !== null
           ? pct(convertedUnrealizedPL, convertedCostBasis)
-          : sameCcy
+          : sameCcy && !unpriced
             ? pct(unrealizedPL, costBasis)
             : 0;
 
       return {
         id: pos.id,
         ticker: pos.ticker,
-        currentPrice,
-        marketValue,
+        currentPrice: unpriced ? 0 : currentPrice,
+        marketValue: unpriced ? 0 : marketValue,
         costBasis,
         unrealizedPL,
         unrealizedPLPercent,
@@ -267,8 +296,14 @@ export function valuePortfolios(
         positionCurrency: valueCcy,
         costCurrency: costCcy,
         fxMissing,
-        valueInTotals:
-          brokerValue !== null && rBrokerTotal !== null
+        unpriced,
+        dailyChangeInTotals: rValTotal !== null ? dailyChange * rValTotal : 0,
+        costInTotals,
+        unrealizedPLInTotals,
+        fxLeftOut: !isManual && paid === null && toMajorCurrency(costCcy).code !== toMajorCurrency(totalsCcy).code,
+        valueInTotals: unpriced
+          ? null
+          : brokerValue !== null && rBrokerTotal !== null
             ? brokerValue * rBrokerTotal
             : rValTotal !== null
               ? marketValue * rValTotal
@@ -283,6 +318,9 @@ export function valuePortfolios(
       exclusions.push(
         `${positionsExcluded} position(s) without an FX rate are left out of the ${totalsCcy} totals`,
       );
+
+    if (positionsUnpriced > 0)
+      exclusions.push(`${positionsUnpriced} position(s) without a price are left out of the ${totalsCcy} totals`);
 
     // Realized, in the account currency (and in the totals currency).
     let realizedGain: number | null = null;
@@ -299,6 +337,7 @@ export function valuePortfolios(
     // What the portfolio is worth.
     let valueSource: ValueSource;
     let valueTotal: number | null = null;
+    let cashInBase = 0;
     if (isManual) {
       if (p.accountValue === null) {
         valueSource = "none";
@@ -326,6 +365,7 @@ export function valuePortfolios(
         } else {
           valueTotal += p.cash * r;
         }
+        cashInBase = p.cash * (rate(accountCcy, base) ?? 0);
       }
     }
 
@@ -368,12 +408,14 @@ export function valuePortfolios(
       realizedGain: realizedGain === null ? null : round2(realizedGain),
       valueSource,
       value: valueTotal === null ? null : round2(valueTotal),
+      cashInBase,
       exposure: isManual ? round2(positionsTotal) : 0,
       includedInTotals,
       exclusions,
     };
   });
 
+  if (noPrice.length) warnings.push(`No price for ${noPrice.join(", ")} — left out of the ${totalsCcy} totals.`);
   for (const [ccy, names] of missing) {
     warnings.push(
       `No FX rate for ${ccy} — ${[...names].join(", ")} excluded from the ${totalsCcy} totals.`,

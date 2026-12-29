@@ -13,6 +13,7 @@ import {
 import { CandlestickChart, Search } from "@mui/icons-material";
 import TradingViewChart from "@/components/charts/TradingViewChart";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 // Quick-picks: stocks use bare tickers; crypto needs an exchange prefix for
 // TradingView. The widget's own symbol search also works once it's open.
@@ -33,6 +34,7 @@ interface LiveQuote {
   change: number;
   changePercent: number;
   name: string;
+  currency: string;
 }
 
 export default function ChartsPage() {
@@ -68,6 +70,7 @@ export default function ChartsPage() {
             change: json.data.change,
             changePercent: json.data.changePercent,
             name: json.data.name,
+            currency: json.data.currency,
           });
         }
       } catch {
@@ -148,7 +151,7 @@ export default function ChartsPage() {
             <Box sx={{ textAlign: "right" }}>
               <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, justifyContent: "flex-end" }}>
                 <Typography sx={{ fontWeight: 600, fontSize: "1.25rem" }}>
-                  ${quote.price.toFixed(2)}
+                  {formatPrice(quote.price, quote.currency)}
                 </Typography>
                 <Typography
                   sx={{

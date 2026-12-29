@@ -86,6 +86,8 @@ interface EnrichedPosition {
   /** True when no FX rate was available — value shown in native currency
    * and left out of every total. */
   fxMissing?: boolean;
+  /** No quote of this listing and no broker value: nothing to show as price, value or profit. */
+  unpriced?: boolean;
   convertedMarketValue: number | null;
   convertedCostBasis: number | null;
   convertedUnrealizedPL: number | null;
@@ -1168,10 +1170,10 @@ export default function PortfolioPage() {
                                 {unitPrice(pos.avgCost, pos.currency)}
                               </TableCell>
                               <TableCell align="right">
-                                {unitPrice(pos.currentPrice, pos.positionCurrency)}
+                                {pos.unpriced ? "no price" : unitPrice(pos.currentPrice, pos.positionCurrency)}
                               </TableCell>
                               <TableCell align="right">
-                                {formatCurrencyCompact(mktVal, rowCcy)}
+                                {pos.unpriced ? "—" : formatCurrencyCompact(mktVal, rowCcy)}
                                 {pos.fxMissing && (
                                   <Typography
                                     component="span"
@@ -1189,8 +1191,7 @@ export default function PortfolioPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                {pl >= 0 ? "+" : ""}
-                                {formatCurrencyCompact(pl, rowCcy)}
+                                {pos.unpriced ? "—" : `${pl >= 0 ? "+" : ""}${formatCurrencyCompact(pl, rowCcy)}`}
                               </TableCell>
                               <TableCell
                                 align="right"
@@ -1198,8 +1199,7 @@ export default function PortfolioPage() {
                                   color: plColor(pos.unrealizedPLPercent),
                                 }}
                               >
-                                {pos.unrealizedPLPercent >= 0 ? "+" : ""}
-                                {pos.unrealizedPLPercent.toFixed(1)}%
+                                {pos.unpriced ? "—" : `${pos.unrealizedPLPercent >= 0 ? "+" : ""}${pos.unrealizedPLPercent.toFixed(1)}%`}
                               </TableCell>
                               <TableCell
                                 align="right"
@@ -1207,7 +1207,7 @@ export default function PortfolioPage() {
                                   color: plColor(pos.dailyChangePercent),
                                 }}
                               >
-                                {isManual
+                                {isManual || pos.unpriced
                                   ? "—"
                                   : `${pos.dailyChangePercent >= 0 ? "+" : ""}${pos.dailyChangePercent.toFixed(2)}%`}
                               </TableCell>

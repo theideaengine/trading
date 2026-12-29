@@ -20,6 +20,7 @@ export interface RsRow {
   ticker: string;
   name: string;
   price: number;
+  currency?: string;
   sector: string;
   ret1m: number | null;
   ret3m: number | null;
@@ -124,6 +125,7 @@ export async function computeRelativeStrength(
     return {
       ticker,
       name: quoteByTicker.get(ticker)?.name ?? ticker,
+      currency: quoteByTicker.get(ticker)?.currency,
       price: quoteByTicker.get(ticker)?.price ?? closes[closes.length - 1] ?? 0,
       sector,
       ret1m: pctChange(closes, LB.m1),

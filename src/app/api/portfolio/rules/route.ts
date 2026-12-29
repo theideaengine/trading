@@ -2,8 +2,8 @@ import { verifyAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { valueLive } from "@/lib/services/portfolioLive";
+import { toPortfolioInput } from "@/lib/services/portfolioInput";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
-import type { PortfolioInput } from "@/lib/services/portfolioValuation";
 import {
   evaluateRules,
   holdingsFromValuation,
@@ -32,32 +32,15 @@ export async function GET() {
     const since = new Date(Date.now() - YEAR_MS);
     const portfolios = await prisma.portfolio.findMany({
       where: { userId },
-      include: { positions: { orderBy: { ticker: "asc" } } },
+      include: {
+        positions: { orderBy: { ticker: "asc" } },
+        trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
+      },
       orderBy: { updatedAt: "desc" },
     });
     const ids = portfolios.map((p) => p.id);
 
-    const inputs: PortfolioInput[] = portfolios.map((p) => ({
-      id: p.id,
-      name: p.name,
-      broker: p.broker,
-      baseCurrency: p.baseCurrency || "EUR",
-      accountValue: p.accountValue,
-      cash: p.cash,
-      accountCurrency: p.accountCurrency,
-      positions: p.positions.map((pos) => ({
-        id: pos.id,
-        ticker: pos.ticker,
-        shares: pos.shares,
-        avgCost: pos.avgCost,
-        currency: pos.currency,
-        currentPrice: pos.currentPrice,
-        marketValue: pos.marketValue,
-        unrealizedPnl: pos.unrealizedPnl,
-        valueCurrency: pos.valueCurrency,
-      })),
-      realizedByCurrency: [],
-    }));
+    const inputs = portfolios.map((p) => toPortfolioInput(p));
 
     const [{ thresholds, source }, trades, lots, snaps] = await Promise.all([
       loadRuleThresholds(),

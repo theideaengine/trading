@@ -139,6 +139,7 @@ async function scanTickers(tickers: string[]): Promise<{
       // Higher-timeframe filter: resample daily closes to weekly, classify the
       // weekly trend, and flag whether it agrees with the daily trend.
       const weeklyCloses = resampleWeekly(history);
+      sig.currency = quote?.currency;
       sig.weeklyTrend = classifyWeeklyTrend(weeklyCloses);
       sig.confluence = confluenceOf(sig.indicators.trend, sig.weeklyTrend);
 

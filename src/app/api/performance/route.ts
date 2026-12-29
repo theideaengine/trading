@@ -4,11 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { getHistoricalPrices } from "@/lib/services/yahooFinance";
 import { bookInBase } from "@/lib/services/pricesInBase";
+import { quoteSymbol } from "@/lib/services/listing";
 import { routeLogger as logger } from "@/lib/routeLogger";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { mwrFromFlows, twr, withFlows } from "@/lib/services/returns";
 import { dayRates } from "@/lib/services/pricesInBase";
-import { toPortfolioInput, valueLive } from "@/lib/services/portfolioLive";
+import { valueLive } from "@/lib/services/portfolioLive";
+import { toPortfolioInput } from "@/lib/services/portfolioInput";
 import {
   buildDailyValuesFromTrades,
   computePerformanceStats,
@@ -148,9 +150,10 @@ export async function GET(request: NextRequest) {
     ];
 
     // Fetch historical prices for all tickers + SPY benchmark
-    const allTickers = [...tickers, "SPY"];
+    // A London line's history is under its own symbol, not under the bare ticker (the US listing).
+    const symbolOf = (t: string) => quoteSymbol(t, portfolio.trades.find((x) => x.ticker === t)?.currency);
     const priceResults = await Promise.all(
-      allTickers.map((t) => getHistoricalPrices(t, yahooPeriod)),
+      [...tickers.map(symbolOf), "SPY"].map((t) => getHistoricalPrices(t, yahooPeriod)),
     );
 
     // Get SPY dates as our date range (market days)

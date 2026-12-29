@@ -14,7 +14,8 @@ import {
   SLEEVES,
   type ProxyKey,
 } from "./instruments";
-import { unitValue, type Series } from "./series";
+import { normalizeCurrency, unitValue, type Series } from "./series";
+import { listingCurrency, quoteSymbol, sameListing } from "../listing";
 import type { LoadedSeries } from "./data";
 
 export type BookKind = "actual";
@@ -81,13 +82,13 @@ export async function loadActualBook(
 ): Promise<Book | null> {
   const portfolios = await prisma.portfolio.findMany({
     where: { userId },
-    include: { positions: true },
+    include: { positions: true, trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] } },
     orderBy: { createdAt: "asc" },
   });
   const holdOf = (p: { name: string; source: string | null }): "shares" | "cfd" =>
     /cfd/i.test(p.name) || /cfd/i.test(p.source ?? "") ? "cfd" : "shares";
   const positions = portfolios.flatMap((p) =>
-    p.positions.map((x) => ({ ...x, portfolioName: p.name, mirrorAsOf: p.updatedAt, hold: holdOf(p) })),
+    p.positions.map((x) => ({ ...x, listing: listingCurrency(x, p.trades), portfolioName: p.name, mirrorAsOf: p.updatedAt, hold: holdOf(p) })),
   );
   if (!positions.length) return null;
 
@@ -103,15 +104,19 @@ export async function loadActualBook(
     sector: string | null;
     usedCost: boolean;
     parts: { account: string; shares: number; hold: "shares" | "cfd" }[];
+    listing: string | null;
   };
   const byTicker = new Map<string, Agg>();
   const notes: string[] = [];
   for (const p of positions) {
-    const key = canonicalTicker(p.ticker);
+    const key = canonicalTicker(quoteSymbol(p.ticker, p.listing));
     // Fallback value in the base currency if no stored close: mirror price, then cost basis.
+    // A synced row has the broker's own value; else the mirror price or cost, pence as pounds / 100.
+    const own = normalizeCurrency(p.currency);
+    const rate = baseRate(p.valueCurrency ?? own.ccy, null);
     const px = p.currentPrice ?? p.avgCost;
-    const rate = baseRate(p.currency.toUpperCase(), null);
-    const fallback = rate ? p.shares * px * rate : 0;
+    const inOwn = p.valueCurrency && p.marketValue !== null ? p.marketValue : p.shares * px * own.scale;
+    const fallback = rate ? inOwn * rate : 0;
     const a = byTicker.get(key);
     if (a) {
       a.shares += p.shares;
@@ -130,6 +135,7 @@ export async function loadActualBook(
         sector: p.sector,
         usedCost: p.currentPrice == null,
         parts: [{ account: p.portfolioName, shares: p.shares, hold: p.hold }],
+        listing: p.listing,
       });
     }
     if (p.currentPrice == null && !priceOf(instrumentFor(key).priceSymbol)) {
@@ -143,7 +149,7 @@ export async function loadActualBook(
     let value = a.fallbackValue;
     let source: "latest close" | "mirror price" | "cost basis" = a.usedCost ? "cost basis" : "mirror price";
     let priceDate: string | null = null;
-    if (loaded && loaded.lastClose != null) {
+    if (loaded && loaded.lastClose != null && sameListing(loaded.currency, a.listing)) {
       const rate = baseRate(loaded.currency, loaded.lastCloseDate);
       if (rate) {
         value = a.shares * loaded.lastClose * rate;
@@ -197,10 +203,15 @@ export async function loadActualBook(
 
 /** Price symbols + tickers of your positions (before valuation). */
 export async function positionTickers(userId: string): Promise<{ tickers: string[]; symbols: string[] }> {
-  const rows = await prisma.position.findMany({
-    where: { portfolio: { userId } },
-    select: { ticker: true },
+  const rows = await prisma.portfolio.findMany({
+    where: { userId },
+    select: {
+      positions: { select: { ticker: true, currency: true, valueCurrency: true } },
+      trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
+    },
   });
-  const tickers = [...new Set(rows.map((r) => canonicalTicker(r.ticker)))];
+  const tickers = [
+    ...new Set(rows.flatMap((p) => p.positions.map((x) => canonicalTicker(quoteSymbol(x.ticker, listingCurrency(x, p.trades)))))),
+  ];
   return { tickers, symbols: tickers.map((t) => instrumentFor(t).priceSymbol) };
 }

@@ -30,7 +30,7 @@ export async function GET() {
     const quotes = await Promise.all(tickers.map((t) => getQuote(t)));
     const quoteMap = new Map<
       string,
-      { price: number; change: number; changePercent: number }
+      { price: number; change: number; changePercent: number; currency: string }
     >();
     quotes.forEach((q, i) => {
       if (q)
@@ -38,6 +38,7 @@ export async function GET() {
           price: q.price,
           change: q.change,
           changePercent: q.changePercent,
+          currency: q.currency,
         });
     });
 
@@ -68,6 +69,7 @@ export async function GET() {
         return {
           ...item,
           currentPrice,
+          currency: quote?.currency ?? null,
           change,
           changePercent,
           targetProximity,

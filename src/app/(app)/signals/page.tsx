@@ -24,6 +24,7 @@ import {
 } from "@mui/material";
 import { Bolt, AutoGraph, Refresh } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 type SignalAction = "STRONG_BUY" | "BUY" | "HOLD" | "SELL" | "STRONG_SELL";
 
@@ -46,6 +47,7 @@ interface Signal {
   indicators: SignalIndicators;
   asOf: string | null;
   dataPoints: number;
+  currency?: string;
   weeklyTrend?: "UPTREND" | "DOWNTREND" | "SIDEWAYS";
   confluence?: "aligned" | "divergent" | "neutral";
 }
@@ -426,7 +428,7 @@ export default function SignalsPage() {
                         </Box>
                       </TableCell>
                       <TableCell align="right">
-                        ${s.indicators.price.toFixed(2)}
+                        {formatPrice(s.indicators.price, s.currency)}
                       </TableCell>
                       <TableCell align="right">
                         {s.indicators.rsi14 !== null

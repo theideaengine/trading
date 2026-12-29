@@ -35,6 +35,7 @@ import {
 import { themeColors } from "@/lib/theme-constants";
 import { formatCurrency, formatCurrencyCompact } from "@/lib/formatCurrency";
 import { useBaseCurrency } from "@/components/ui/BaseCurrency";
+import { rebalance } from "@/lib/services/rebalance";
 
 interface Position {
   id: string;
@@ -44,7 +45,7 @@ interface Position {
   currency: string;
   currentPrice: number;
   marketValue: number;
-  convertedMarketValue: number;
+  convertedMarketValue: number | null;
   positionCurrency: string;
 }
 
@@ -56,18 +57,8 @@ interface Portfolio {
   positions: Position[];
   totalConvertedMarketValue: number;
   totalMarketValue: number;
-}
-
-interface RebalanceRow {
-  ticker: string;
-  currentValue: number;
-  currentPct: number;
-  targetPct: number;
-  diffPct: number;
-  action: "BUY" | "SELL" | "HOLD";
-  amount: number;
-  shares: number;
-  currentPrice: number;
+  /** Uninvested cash of a live book, in its base currency. */
+  cashInBase: number;
 }
 
 export default function RebalancePage() {
@@ -83,10 +74,6 @@ export default function RebalancePage() {
     (p) => p.id === selectedPortfolioId,
   );
   const baseCurrency = selectedPortfolio?.baseCurrency || userBase;
-  const totalValue =
-    selectedPortfolio?.totalConvertedMarketValue ??
-    selectedPortfolio?.totalMarketValue ??
-    0;
 
   const loadPortfolios = useCallback(async () => {
     try {
@@ -181,41 +168,8 @@ export default function RebalancePage() {
     setTargets({});
   };
 
-  // Compute rebalance rows
-  const rows: RebalanceRow[] = (selectedPortfolio?.positions ?? []).map(
-    (pos) => {
-      const currentValue = pos.convertedMarketValue ?? pos.marketValue;
-      const currentPct = totalValue > 0 ? (currentValue / totalValue) * 100 : 0;
-      const targetPct = targets[pos.ticker] ?? 0;
-      const diffPct = targetPct - currentPct;
-      const amount = (diffPct / 100) * totalValue;
-      const shares =
-        pos.currentPrice > 0 ? Math.abs(amount) / pos.currentPrice : 0;
-
-      let action: "BUY" | "SELL" | "HOLD";
-      if (targetPct === 0) {
-        action = "HOLD";
-      } else if (diffPct > 1) {
-        action = "BUY";
-      } else if (diffPct < -1) {
-        action = "SELL";
-      } else {
-        action = "HOLD";
-      }
-
-      return {
-        ticker: pos.ticker,
-        currentValue,
-        currentPct,
-        targetPct,
-        diffPct,
-        action,
-        amount: Math.abs(amount),
-        shares: parseFloat(shares.toFixed(2)),
-        currentPrice: pos.currentPrice,
-      };
-    },
-  );
+  const cash = selectedPortfolio?.cashInBase ?? 0;
+  const { rows, total: totalValue, investedPct } = rebalance(selectedPortfolio?.positions ?? [], targets, cash);
 
   const totalTargetPct = Object.values(targets).reduce(
     (s, v) => s + (v || 0),
@@ -344,6 +298,11 @@ export default function RebalancePage() {
                   <Typography variant="h5" sx={{ fontWeight: 600, mt: 0.5 }}>
                     {fmt(totalValue)}
                   </Typography>
+                  {cash !== 0 && (
+                    <Typography variant="caption" sx={{ color: themeColors.textMuted }}>
+                      includes {fmt(cash)} cash
+                    </Typography>
+                  )}
                 </CardContent>
               </Card>
             </Grid>
@@ -663,7 +622,7 @@ export default function RebalancePage() {
                                 fontWeight: 500,
                               }}
                             >
-                              {row.shares.toFixed(2)}
+                              {row.shares === null ? "no price" : row.shares.toFixed(2)}
                             </Typography>
                           )}
                         </TableCell>
@@ -688,7 +647,7 @@ export default function RebalancePage() {
                         </Typography>
                       </TableCell>
                       <TableCell align="right">
-                        <Typography sx={{ fontWeight: 600 }}>100.0%</Typography>
+                        <Typography sx={{ fontWeight: 600 }}>{investedPct.toFixed(1)}%</Typography>
                       </TableCell>
                       <TableCell align="center">
                         <Typography

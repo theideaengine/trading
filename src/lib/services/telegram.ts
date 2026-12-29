@@ -1,4 +1,5 @@
 import { logger } from "../logger";
+import { formatPrice } from "../formatCurrency";
 
 const TELEGRAM_API = "https://api.telegram.org";
 
@@ -53,6 +54,7 @@ export function formatAlertMessage(
   condition: string,
   threshold: number,
   currentPrice: number,
+  currency: string = "",
 ): string {
   const conditionLabels: Record<string, string> = {
     PRICE_ABOVE: "price rose above",
@@ -67,12 +69,12 @@ export function formatAlertMessage(
   const label = conditionLabels[condition] || condition;
   const thresholdStr = condition.startsWith("PCT_")
     ? `${threshold}%`
-    : `$${threshold.toFixed(2)}`;
+    : formatPrice(threshold, currency);
 
   return [
     `<b>Alert: ${ticker}</b>`,
     `${label} ${thresholdStr}`,
-    `Current: $${currentPrice.toFixed(2)}`,
+    `Current: ${formatPrice(currentPrice, currency)}`,
     `Time: ${new Date().toISOString().replace("T", " ").slice(0, 19)} UTC`,
   ].join("\n");
 }

@@ -3,7 +3,8 @@
  * Every close is converted with the exchange rate of its own day (Yahoo daily rates). A day without a close, because that
  * exchange was shut, keeps the last one: a missing price counted as zero would draw a crash that never happened. */
 
-import { getHistoricalPrices, getQuote } from "./yahooFinance";
+import { getHistoricalPrices } from "./yahooFinance";
+import { getListedQuote } from "./listedQuote";
 import { toMajorCurrency } from "./fxUnits";
 
 export interface DayValue {
@@ -91,13 +92,18 @@ export async function bookInBase<T extends TradeLike, P extends PositionLike>(
   const tickers = [...new Set([...book.positions, ...book.trades].map((x) => x.ticker))];
   const own = new Map<string, string>();
   for (const x of [...book.trades, ...book.positions]) own.set(x.ticker, x.currency);
-  const quotes = await Promise.all(tickers.map((t) => getQuote(t)));
+  // Trades keep the currency they were made in, which is the one the share trades in.
+  const quotes = await Promise.all(tickers.map((t) => getListedQuote(t, book.trades.find((x) => x.ticker === t)?.currency)));
   // The closes are in the currency of the listing, which can differ from the one the purchase was booked in.
   const listing = new Map(tickers.map((t, i) => [t, quotes[i]?.currency || own.get(t) || "USD"]));
   const rates = await dayRates([...listing.values(), ...[...book.trades, ...book.positions].map((x) => x.currency)], base);
 
   const missing = new Set<string>();
-  for (const t of tickers) if (!rates.has(listing.get(t)!)) missing.add(t);
+  tickers.forEach((t, i) => {
+    // No quote of this listing: its closes would be another share's.
+    const booked = book.trades.find((x) => x.ticker === t)?.currency;
+    if (!rates.has(listing.get(t)!) || (!quotes[i] && booked)) missing.add(t);
+  });
   for (const x of [...book.trades, ...book.positions]) if (!rates.has(x.currency)) missing.add(x.ticker);
 
   const today = new Date().toISOString().slice(0, 10);

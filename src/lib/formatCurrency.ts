@@ -1,3 +1,5 @@
+import { isMinorUnit } from "./services/fxUnits";
+
 const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: "$",
   EUR: "\u20AC",
@@ -44,4 +46,15 @@ export function formatCurrencyCompact(
   currency: string = "EUR",
 ): string {
   return formatCurrency(amount, currency, 0);
+}
+
+/**
+ * A per-share amount in the currency the share trades in. Pence ("GBp", "GBX") stay pence: shown as pounds they would
+ * read 100 times too high. Without a known currency the number has no sign rather than a wrong one.
+ */
+export function formatPrice(amount: number, currency?: string | null, digits: number = 2): string {
+  const plain = amount.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  if (!currency) return plain;
+  if (isMinorUnit(currency)) return `${plain}p`;
+  return formatCurrency(amount, currency, digits);
 }

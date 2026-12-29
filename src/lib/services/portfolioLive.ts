@@ -5,6 +5,7 @@
 import { getQuote } from "./yahooFinance";
 import { getRate } from "./forex";
 import { makeRateFn, pairKey, requiredPairs, type RateFn } from "./fxUnits";
+import { quoteSymbol } from "./listing";
 import {
   valuePortfolios,
   TOTALS_CURRENCY,
@@ -13,43 +14,6 @@ import {
   type ValuationResult,
 } from "./portfolioValuation";
 import { logger } from "../logger";
-
-/** A stored portfolio (with its positions) as the valuator reads it. */
-export function toPortfolioInput(
-  p: {
-    id: string;
-    name: string;
-    broker: string;
-    baseCurrency: string | null;
-    accountValue: number | null;
-    cash: number | null;
-    accountCurrency: string | null;
-    positions: PortfolioInput["positions"];
-  },
-  realizedByCurrency: PortfolioInput["realizedByCurrency"] = [],
-): PortfolioInput {
-  return {
-    id: p.id,
-    name: p.name,
-    broker: p.broker,
-    baseCurrency: p.baseCurrency || "EUR",
-    accountValue: p.accountValue,
-    cash: p.cash,
-    accountCurrency: p.accountCurrency,
-    positions: p.positions.map((pos) => ({
-      id: pos.id,
-      ticker: pos.ticker,
-      shares: pos.shares,
-      avgCost: pos.avgCost,
-      currency: pos.currency,
-      currentPrice: pos.currentPrice,
-      marketValue: pos.marketValue,
-      unrealizedPnl: pos.unrealizedPnl,
-      valueCurrency: pos.valueCurrency,
-    })),
-    realizedByCurrency,
-  };
-}
 
 /** Live quotes for every NON-manual position. Manual books are never
  * re-priced — their tickers can be free-text CFD labels ("USA Tech 100"). */
@@ -60,7 +24,7 @@ export async function fetchQuotesFor(
     ...new Set(
       portfolios
         .filter((p) => p.broker !== "manual")
-        .flatMap((p) => p.positions.map((pos) => pos.ticker)),
+        .flatMap((p) => p.positions.map((pos) => quoteSymbol(pos.ticker, pos.listingCurrency))),
     ),
   ];
   const quotes = await Promise.all(tickers.map((t) => getQuote(t)));
@@ -95,7 +59,7 @@ export async function fetchRatesFor(
     for (const pos of p.positions) {
       currencies.add(pos.currency || base);
       if (pos.valueCurrency) currencies.add(pos.valueCurrency);
-      const q = quotes.get(pos.ticker);
+      const q = quotes.get(quoteSymbol(pos.ticker, pos.listingCurrency));
       if (q?.currency) currencies.add(q.currency);
     }
     for (const r of p.realizedByCurrency) currencies.add(r.currency);

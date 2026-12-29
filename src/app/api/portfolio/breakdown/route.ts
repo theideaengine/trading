@@ -2,7 +2,8 @@ import { verifyAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { getProfile, hasFmpKey } from "@/lib/services/fmp";
-import { getQuote } from "@/lib/services/yahooFinance";
+import { getListedQuote } from "@/lib/services/listedQuote";
+import { listingCurrency, sameListing } from "@/lib/services/listing";
 import { getRate } from "@/lib/services/forex";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { routeLogger as logger } from "@/lib/routeLogger";
@@ -25,11 +26,12 @@ export async function GET() {
   try {
     const portfolios = await prisma.portfolio.findMany({
       where: { userId },
-      include: { positions: true },
+      include: { positions: true, trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] } },
     });
 
     // Aggregate positions by ticker, preserving DB sector info
     const holdingsMap = new Map<string, number>();
+    const listings = new Map<string, string | null>();
     const dbSectorMap = new Map<
       string,
       { sector: string | null; industry: string | null }
@@ -38,6 +40,7 @@ export async function GET() {
     for (const portfolio of portfolios) {
       for (const pos of portfolio.positions) {
         const p = pos as PositionWithSector;
+        listings.set(p.ticker, listings.get(p.ticker) ?? listingCurrency(pos, portfolio.trades));
         holdingsMap.set(p.ticker, (holdingsMap.get(p.ticker) || 0) + p.shares);
         // Use DB sector if available (first one wins for duplicate tickers)
         if (p.sector && !dbSectorMap.get(p.ticker)?.sector) {
@@ -61,7 +64,7 @@ export async function GET() {
 
     const [profiles, quotes] = await Promise.all([
       Promise.all(tickersNeedingProfile.map((t) => getProfile(t))),
-      Promise.all(tickers.map((t) => getQuote(t))),
+      Promise.all(tickers.map((t) => getListedQuote(t, listings.get(t)))),
     ]);
 
     // Build profile lookup for tickers that needed FMP
@@ -74,7 +77,7 @@ export async function GET() {
     });
 
     // Build quote lookup
-    const quoteMap = new Map<string, Awaited<ReturnType<typeof getQuote>>>();
+    const quoteMap = new Map<string, Awaited<ReturnType<typeof getListedQuote>>>();
     tickers.forEach((ticker, i) => {
       quoteMap.set(ticker, quotes[i]);
     });
@@ -101,9 +104,10 @@ export async function GET() {
       const quote = quoteMap.get(ticker);
       const dbSector = dbSectorMap.get(ticker);
       const shares = holdingsMap.get(ticker) || 0;
-      const price = quote?.price || profile?.price || 0;
+      // The profile's price is the US listing's: only for a holding that trades in dollars.
+      const price = quote?.price || (sameListing("USD", listings.get(ticker)) ? profile?.price : 0) || 0;
       const rate = rates.get(quote?.currency || "USD") ?? null;
-      if (rate === null) excluded.push(ticker);
+      if (rate === null || !price) excluded.push(ticker);
       const marketValue = rate === null ? 0 : shares * price * rate;
 
       totalMarketValue += marketValue;

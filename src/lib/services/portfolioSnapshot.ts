@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { asBaseCurrency } from "@/lib/currencies";
 import { valueLive } from "@/lib/services/portfolioLive";
-import type { PortfolioInput } from "@/lib/services/portfolioValuation";
+import { toPortfolioInput } from "@/lib/services/portfolioInput";
 
 /**
  * The daily portfolio snapshot behind `POST /api/performance/snapshot` (cron secret or
@@ -33,32 +33,16 @@ export async function takeSnapshots(userId: string | null, now: Date = new Date(
   const portfolios = await prisma.portfolio.findMany({
     // Session path: only that user's portfolios. Cron path: all portfolios.
     where: userId ? { userId } : {},
-    include: { positions: true, user: { select: { baseCurrency: true } } },
+    include: {
+      positions: true,
+      trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
+      user: { select: { baseCurrency: true } },
+    },
   });
 
   if (portfolios.length === 0) return null;
 
-  const inputs: PortfolioInput[] = portfolios.map((p) => ({
-    id: p.id,
-    name: p.name,
-    broker: p.broker,
-    baseCurrency: p.baseCurrency || "EUR",
-    accountValue: p.accountValue,
-    cash: p.cash,
-    accountCurrency: p.accountCurrency,
-    positions: p.positions.map((pos) => ({
-      id: pos.id,
-      ticker: pos.ticker,
-      shares: pos.shares,
-      avgCost: pos.avgCost,
-      currency: pos.currency,
-      currentPrice: pos.currentPrice,
-      marketValue: pos.marketValue,
-      unrealizedPnl: pos.unrealizedPnl,
-      valueCurrency: pos.valueCurrency,
-    })),
-    realizedByCurrency: [],
-  }));
+  const inputs = portfolios.map((p) => toPortfolioInput(p));
 
   // Each owner's books are valued in that owner's base currency (the cron path covers several owners).
   const baseOf = portfolios.map((p) => asBaseCurrency(p.user.baseCurrency));
@@ -109,6 +93,12 @@ export async function takeSnapshots(userId: string | null, now: Date = new Date(
       totalCost = portfolio.netDeposits * r;
     } else {
       if (portfolio.positions.length === 0) continue;
+      // A day without one of the prices would read as a fall and a rise again: no snapshot rather than a short one.
+      const without = v.positions.filter((pos) => pos.unpriced).map((pos) => pos.ticker);
+      if (without.length) {
+        skipped.push({ portfolioId: portfolio.id, reason: `no price for ${without.join(", ")}` });
+        continue;
+      }
       let value = 0;
       let cost = 0;
       let counted = 0;

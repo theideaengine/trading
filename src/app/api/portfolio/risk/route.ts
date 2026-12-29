@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { computePortfolioRisk } from "@/lib/services/portfolioRisk";
+import { listingCurrency } from "@/lib/services/listing";
 import { routeLogger as logger } from "@/lib/routeLogger";
 
 /** GET /api/portfolio/risk — portfolio heat (open risk vs a 2x ATR stop) +
@@ -18,12 +19,17 @@ export async function GET() {
     const baseCurrency = await getBaseCurrency(userId);
     const portfolios = await prisma.portfolio.findMany({
       where: { userId },
-      include: { positions: { select: { ticker: true, shares: true } } },
+      include: {
+        positions: { select: { ticker: true, shares: true, currency: true, valueCurrency: true } },
+        trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
+      },
     });
 
     const byTicker = new Map<string, number>();
+    const listings = new Map<string, string | null>();
     for (const p of portfolios) {
       for (const pos of p.positions) {
+        listings.set(pos.ticker, listings.get(pos.ticker) ?? listingCurrency(pos, p.trades));
         byTicker.set(pos.ticker, (byTicker.get(pos.ticker) || 0) + pos.shares);
       }
     }
@@ -31,6 +37,7 @@ export async function GET() {
     const holdings = [...byTicker.entries()].map(([ticker, shares]) => ({
       ticker,
       shares,
+      listingCurrency: listings.get(ticker),
     }));
     if (holdings.length === 0) {
       return apiSuccess({

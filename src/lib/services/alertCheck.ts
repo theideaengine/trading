@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { getQuote } from "@/lib/services/yahooFinance";
-import { getRate } from "@/lib/services/forex";
+import { valueLive } from "@/lib/services/portfolioLive";
+import { toPortfolioInput } from "@/lib/services/portfolioInput";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
 import { sendAlert, formatAlertMessage, formatEarningsMessage } from "@/lib/services/telegram";
 import { earningsDue } from "@/lib/services/earningsAlert";
@@ -48,39 +49,21 @@ async function earningsCalendars(tickers: string[]): Promise<Map<string, EventPa
 }
 
 /**
- * Total value of a user's positions, each converted from its currency to the
- * user's base currency. Returns null when any required FX rate is
- * unavailable — never assumes a 1.0 rate.
+ * What a user's portfolios are worth in their base currency: the same valuation as the overview, cash included.
+ * Null when any part cannot be valued (no price, no exchange rate, no account value): no alert on a partial figure.
  */
 async function computePortfolioValue(userId: string): Promise<number | null> {
   const portfolios = await prisma.portfolio.findMany({
     where: { userId },
-    include: { positions: true },
+    include: { positions: true, trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] } },
   });
-
   const base = await getBaseCurrency(userId);
-  let total = 0;
-  for (const portfolio of portfolios) {
-    for (const pos of portfolio.positions) {
-      const value =
-        pos.marketValue ?? pos.shares * (pos.currentPrice ?? pos.avgCost);
-      const ccy = pos.currency || "USD";
-      if (ccy === base) {
-        total += value;
-        continue;
-      }
-      const rate = await getRate(ccy, base);
-      if (rate === null) {
-        logger.warn(
-          "FX rate unavailable — skipping portfolio-value alert this round",
-          { userId, from: ccy, to: base },
-        );
-        return null;
-      }
-      total += value * rate;
-    }
+  const valued = await valueLive(portfolios.map((p) => toPortfolioInput(p)), base);
+  if (valued.portfolios.some((p) => p.value === null || p.exclusions.length > 0)) {
+    logger.warn("Portfolio not fully valued — skipping portfolio-value alert this round", { userId });
+    return null;
   }
-  return total;
+  return valued.totals.value;
 }
 
 export interface AlertCheckResult {
@@ -139,13 +122,14 @@ export async function checkAlerts(opts: { userId?: string; now?: Date } = {}): P
   const quotes = await Promise.all(tickers.map((t) => getQuote(t)));
   const quoteMap = new Map<
     string,
-    { price: number; changePercent: number }
+    { price: number; changePercent: number; currency: string }
   >();
   quotes.forEach((q, i) => {
     if (q)
       quoteMap.set(tickers[i], {
         price: q.price,
         changePercent: q.changePercent,
+        currency: q.currency,
       });
   });
 
@@ -175,6 +159,8 @@ export async function checkAlerts(opts: { userId?: string; now?: Date } = {}): P
     let isTriggered = false;
     let currentValue = 0;
     let message: string | null = null;
+    // The currency of the figures in the message: the share's own, or the base currency for a portfolio alert.
+    let currency = quote?.currency ?? "";
 
     if (isEarningsAlert) {
       // ETFs / indices have no earnings calendar → never fire.
@@ -200,6 +186,7 @@ export async function checkAlerts(opts: { userId?: string; now?: Date } = {}): P
       if (value === null) continue;
 
       currentValue = value;
+      currency = await getBaseCurrency(alert.userId);
       isTriggered =
         alert.condition === "PORTFOLIO_VALUE_ABOVE"
           ? value >= alert.threshold
@@ -244,6 +231,7 @@ export async function checkAlerts(opts: { userId?: string; now?: Date } = {}): P
               alert.condition,
               alert.threshold,
               currentValue,
+              currency,
             ),
         );
       }

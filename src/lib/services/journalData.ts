@@ -8,6 +8,7 @@ import { excursions, rExpectancy, rMultiple, signature, type DailyBar, type Excu
 import { ensureDaily, loadBars } from "./risk/data";
 import { instrumentFor } from "./risk/instruments";
 import { getRate } from "./forex";
+import { isMinorUnit } from "./fxUnits";
 
 export interface JournalEntryView {
   id: string;
@@ -56,10 +57,11 @@ export async function loadJournal(userId: string, opts: { fetchPrices?: boolean 
   ]);
   const bookName = new Map(books.map((b) => [b.id, b.name]));
   // Totals are shown in USD: convert each currency once (null rate = left out and counted).
-  const ccys = [...new Set(trades.map((t) => (t.currency || "").trim().toUpperCase()).filter(Boolean))];
+  const major = (c: string) => (isMinorUnit(c) ? c : c.toUpperCase());
+  const ccys = [...new Set(trades.map((t) => major((t.currency || "").trim())).filter(Boolean))];
   const usdRates = new Map<string, number | null>();
   await Promise.all(ccys.map(async (c) => usdRates.set(c, c === "USD" ? 1 : await getRate(c, "USD").catch(() => null))));
-  const { closedTrades, openLots, stats } = buildJournal(trades, (c) => usdRates.get(c.toUpperCase()) ?? null);
+  const { closedTrades, openLots, stats } = buildJournal(trades, (c) => usdRates.get(major(c)) ?? null);
 
   const views = new Map<string, JournalEntryView>();
   for (const e of entries) {

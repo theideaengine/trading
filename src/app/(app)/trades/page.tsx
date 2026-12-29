@@ -30,6 +30,7 @@ import {
   FileDownload,
 } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface Trade {
   id: string;
@@ -284,13 +285,13 @@ export default function TradesPage() {
                             {trade.shares.toFixed(2)}
                           </TableCell>
                           <TableCell align="right">
-                            ${trade.price.toFixed(2)}
+                            {formatPrice(trade.price, trade.currency)}
                           </TableCell>
                           <TableCell align="right">
-                            ${trade.fees.toFixed(2)}
+                            {formatPrice(trade.fees, trade.currency)}
                           </TableCell>
                           <TableCell align="right">
-                            ${total.toFixed(2)}
+                            {formatPrice(total, trade.currency)}
                           </TableCell>
                           <TableCell>
                             <Typography

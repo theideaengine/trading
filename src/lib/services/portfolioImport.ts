@@ -273,8 +273,8 @@ export function parseIBKRCSV(csv: string): ParsedImport {
     ) {
       const currency = cols[4] || "USD";
       const ticker = cols[5];
-      const shares = parseFloat(cols[6]) || 0;
-      const costPrice = parseFloat(cols[8]) || 0;
+      const shares = num(cols[6]?.replace(/,/g, "")) ?? 0;
+      const costPrice = num(cols[8]?.replace(/,/g, "")) ?? 0;
       if (ticker && shares > 0) {
         positions.push({ ticker, shares, avgCost: costPrice, currency });
       }
@@ -290,9 +290,9 @@ export function parseIBKRCSV(csv: string): ParsedImport {
       const currency = cols[4] || "USD";
       const ticker = cols[5];
       const dateStr = cols[6];
-      const quantity = parseFloat(cols[7]) || 0;
-      const price = parseFloat(cols[8]) || 0;
-      const fees = Math.abs(parseFloat(cols[11]) || 0);
+      const quantity = num(cols[7]?.replace(/,/g, "")) ?? 0;
+      const price = num(cols[8]?.replace(/,/g, "")) ?? 0;
+      const fees = Math.abs(num(cols[11]?.replace(/,/g, "")) ?? 0);
 
       if (ticker && quantity !== 0) {
         trades.push({

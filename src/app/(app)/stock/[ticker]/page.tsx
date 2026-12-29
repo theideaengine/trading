@@ -33,6 +33,7 @@ import NewsFeed from "@/components/stock/NewsFeed";
 import StockAnalysisTab from "@/components/stock/StockAnalysisTab";
 import OwnershipTab from "@/components/stock/OwnershipTab";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 const CandlestickChart = dynamic(
   () => import("@/components/charts/CandlestickChart"),
@@ -253,7 +254,7 @@ export default function StockPage({
           </Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
             <Typography variant="h4" sx={{ fontWeight: 600 }}>
-              ${quote.price.toFixed(2)}
+              {formatPrice(quote.price, quote.currency)}
             </Typography>
             <Chip
               icon={isPositive ? <TrendingUp /> : <TrendingDown />}
@@ -300,20 +301,20 @@ export default function StockPage({
         <Grid size={{ xs: 6, md: 3 }}>
           <StatCard
             label="52W High"
-            value={`$${quote.fiftyTwoWeekHigh.toFixed(2)}`}
+            value={formatPrice(quote.fiftyTwoWeekHigh, quote.currency)}
           />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
           <StatCard
             label="52W Low"
-            value={`$${quote.fiftyTwoWeekLow.toFixed(2)}`}
+            value={formatPrice(quote.fiftyTwoWeekLow, quote.currency)}
           />
         </Grid>
         {dcfValue != null && dcfValue > 0 && (
           <Grid size={{ xs: 6, md: 3 }}>
             <StatCard
               label="DCF Fair Value"
-              value={`$${dcfValue.toFixed(2)}`}
+              value={formatPrice(dcfValue, quote.currency)}
               subtitle={dcfValue > quote.price ? "Undervalued" : "Overvalued"}
             />
           </Grid>

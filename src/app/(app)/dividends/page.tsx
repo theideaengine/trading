@@ -19,12 +19,17 @@ import Grid from "@mui/material/Grid";
 import { Payments } from "@mui/icons-material";
 import FmpKeyNote from "@/components/ui/FmpKeyNote";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface DivHolding {
   ticker: string;
   shares: number;
   price: number;
   annualDivPerShare: number;
+  /** Currency of price and dividend per share. */
+  currency: string;
+  /** The holding's value and yearly income are in the base currency. */
+  value: number;
   yieldPct: number;
   annualIncome: number;
 }
@@ -32,6 +37,7 @@ interface UpcomingDiv {
   date: string;
   ticker: string;
   amount: number;
+  currency: string;
   paymentDate: string;
   sharesHeld: number;
   expectedPayout: number;
@@ -40,6 +46,7 @@ interface RecentPayout {
   date: string;
   ticker: string;
   amount: number;
+  currency: string;
   shares: number;
   payout: number;
 }
@@ -48,14 +55,9 @@ interface DividendData {
   holdings: DivHolding[];
   annualEstimate: number;
   recentPayouts: RecentPayout[];
-}
-
-function formatUSD(n: number) {
-  return n.toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 2,
-  });
+  currency: string;
+  /** Holdings without a price or an exchange rate. */
+  excluded: string[];
 }
 
 export default function DividendsPage() {
@@ -123,10 +125,9 @@ export default function DividendsPage() {
 
   const monthlyAvg = data.annualEstimate / 12;
   const divStockCount = data.holdings.length;
-  const avgYield =
-    divStockCount > 0
-      ? data.holdings.reduce((s, h) => s + h.yieldPct, 0) / divStockCount
-      : 0;
+  // The yield of the dividend holdings as one: their yearly income over their value.
+  const divValue = data.holdings.reduce((s, h) => s + h.value, 0);
+  const avgYield = divValue > 0 ? (data.annualEstimate / divValue) * 100 : 0;
 
   return (
     <>
@@ -164,7 +165,7 @@ export default function DividendsPage() {
                 variant="h5"
                 sx={{ fontWeight: 600, mt: 0.5, color: themeColors.success }}
               >
-                {formatUSD(data.annualEstimate)}
+                {formatPrice(data.annualEstimate, data.currency)}
               </Typography>
             </CardContent>
           </Card>
@@ -181,7 +182,7 @@ export default function DividendsPage() {
                 Monthly Average
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 600, mt: 0.5 }}>
-                {formatUSD(monthlyAvg)}
+                {formatPrice(monthlyAvg, data.currency)}
               </Typography>
             </CardContent>
           </Card>
@@ -212,7 +213,7 @@ export default function DividendsPage() {
                   color: themeColors.textMuted,
                 }}
               >
-                Avg Yield
+                Yield of these holdings
               </Typography>
               <Typography variant="h5" sx={{ fontWeight: 600, mt: 0.5 }}>
                 {avgYield.toFixed(2)}%
@@ -285,7 +286,7 @@ export default function DividendsPage() {
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
-                            ${d.amount.toFixed(4)}
+                            {formatPrice(d.amount, d.currency, 4)}
                           </TableCell>
                           <TableCell>{d.paymentDate || "TBD"}</TableCell>
                           <TableCell align="right">
@@ -295,7 +296,7 @@ export default function DividendsPage() {
                             align="right"
                             sx={{ color: themeColors.success, fontWeight: 600 }}
                           >
-                            {formatUSD(d.expectedPayout)}
+                            {formatPrice(d.expectedPayout, d.currency)}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -375,10 +376,10 @@ export default function DividendsPage() {
                           {h.shares.toFixed(2)}
                         </TableCell>
                         <TableCell align="right">
-                          ${h.price.toFixed(2)}
+                          {formatPrice(h.price, h.currency)}
                         </TableCell>
                         <TableCell align="right">
-                          ${h.annualDivPerShare.toFixed(4)}
+                          {formatPrice(h.annualDivPerShare, h.currency, 4)}
                         </TableCell>
                         <TableCell align="right">
                           {h.yieldPct.toFixed(2)}%
@@ -387,7 +388,7 @@ export default function DividendsPage() {
                           align="right"
                           sx={{ color: themeColors.success, fontWeight: 600 }}
                         >
-                          {formatUSD(h.annualIncome)}
+                          {formatPrice(h.annualIncome, data.currency)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -457,7 +458,7 @@ export default function DividendsPage() {
                             </Typography>
                           </TableCell>
                           <TableCell align="right">
-                            ${p.amount.toFixed(4)}
+                            {formatPrice(p.amount, p.currency, 4)}
                           </TableCell>
                           <TableCell align="right">
                             {p.shares.toFixed(2)}
@@ -466,7 +467,7 @@ export default function DividendsPage() {
                             align="right"
                             sx={{ color: themeColors.success, fontWeight: 600 }}
                           >
-                            {formatUSD(p.payout)}
+                            {formatPrice(p.payout, p.currency)}
                           </TableCell>
                         </TableRow>
                       ))}

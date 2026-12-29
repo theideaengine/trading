@@ -2,8 +2,8 @@ import { verifyAuth } from "@/lib/auth";
 import { prisma, decimalToNumber } from "@/lib/prisma";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { valueLive } from "@/lib/services/portfolioLive";
+import { toPortfolioInput } from "@/lib/services/portfolioInput";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
-import type { PortfolioInput } from "@/lib/services/portfolioValuation";
 import { routeLogger as logger } from "@/lib/routeLogger";
 
 /** GET /api/portfolio/live — every portfolio of the user, valued:
@@ -24,6 +24,7 @@ export async function GET() {
       where: { userId },
       include: {
         positions: { orderBy: { ticker: "asc" } },
+        trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
       },
       orderBy: { updatedAt: "desc" },
     });
@@ -46,31 +47,11 @@ export async function GET() {
       realizedMap.set(r.portfolioId, list);
     }
 
-    const inputs: PortfolioInput[] = portfolios.map((p) => ({
-      id: p.id,
-      name: p.name,
-      broker: p.broker,
-      baseCurrency: p.baseCurrency || "EUR",
-      accountValue: p.accountValue,
-      cash: p.cash,
-      accountCurrency: p.accountCurrency,
-      positions: p.positions.map((pos) => ({
-        id: pos.id,
-        ticker: pos.ticker,
-        shares: pos.shares,
-        avgCost: pos.avgCost,
-        currency: pos.currency,
-        currentPrice: pos.currentPrice,
-        marketValue: pos.marketValue,
-        unrealizedPnl: pos.unrealizedPnl,
-        valueCurrency: pos.valueCurrency,
-      })),
-      realizedByCurrency: realizedMap.get(p.id) ?? [],
-    }));
+    const inputs = portfolios.map((p) => toPortfolioInput(p, realizedMap.get(p.id) ?? []));
 
     const { portfolios: valued, totals, warnings } = await valueLive(inputs, await getBaseCurrency(userId));
 
-    const enriched = portfolios.map((portfolio, i) => {
+    const enriched = portfolios.map(({ trades: _trades, ...portfolio }, i) => {
       const v = valued[i];
       return {
         ...portfolio,

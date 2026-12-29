@@ -40,6 +40,8 @@ import {
   RadioButtonUnchecked,
 } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
+import { useBaseCurrency } from "@/components/ui/BaseCurrency";
 
 interface Alert {
   id: string;
@@ -145,13 +147,15 @@ function checksStoppedReason(alerts: Alert[], now = Date.now()): string | null {
   return now - oldest > HOUR_MS ? "no alert has ever been checked" : null;
 }
 
-function formatThreshold(condition: string, threshold: number): string {
+/** A price alert is in the share's own currency (no sign); a portfolio alert in the base currency. */
+function formatThreshold(condition: string, threshold: number, baseCurrency: string): string {
   if (condition.startsWith("PCT_")) return `${threshold}%`;
   if (condition === "EARNINGS_IN_DAYS") return `≤ ${threshold} day${threshold === 1 ? "" : "s"}`;
-  return `$${threshold.toFixed(2)}`;
+  return formatPrice(threshold, condition.startsWith("PORTFOLIO_") ? baseCurrency : null);
 }
 
 export default function AlertsPage() {
+  const baseCurrency = useBaseCurrency();
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
@@ -431,7 +435,7 @@ export default function AlertsPage() {
                       </TableCell>
                       <TableCell>{conditionLabel(alert.condition)}</TableCell>
                       <TableCell align="right">
-                        {formatThreshold(alert.condition, alert.threshold)}
+                        {formatThreshold(alert.condition, alert.threshold, baseCurrency)}
                       </TableCell>
                       <TableCell>
                         {COOLDOWNS.find(

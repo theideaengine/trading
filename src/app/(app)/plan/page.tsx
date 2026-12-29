@@ -17,13 +17,12 @@ import Grid from "@mui/material/Grid";
 import { Flag, NotificationsActive, Search } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
 import { atr } from "@/lib/services/analytics/indicators";
+import { formatPrice, getCurrencySymbol } from "@/lib/formatCurrency";
 
 const num = (v: string) => {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : 0;
 };
-const money = (n: number) =>
-  n.toLocaleString("en-GB", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 
 function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
@@ -41,6 +40,10 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 export default function TradePlanPage() {
   const [ticker, setTicker] = useState("");
   const [current, setCurrent] = useState<number | null>(null);
+  // The currency the loaded share trades in: every figure of the plan is in it. Empty until a price is loaded.
+  const [currency, setCurrency] = useState("");
+  const money = (n: number) => formatPrice(n, currency);
+  const sign = currency ? getCurrencySymbol(currency) : "";
   const [priceLoading, setPriceLoading] = useState(false);
   const [entry, setEntry] = useState("");
   const [stop, setStop] = useState("");
@@ -61,6 +64,7 @@ export default function TradePlanPage() {
       const json = await res.json();
       if (json.success && typeof json.data?.price === "number") {
         setCurrent(json.data.price);
+        setCurrency(json.data.currency ?? "");
         if (!entry) setEntry(String(json.data.price));
       }
     } catch {
@@ -137,12 +141,12 @@ export default function TradePlanPage() {
           ticker: ticker.trim().toUpperCase(),
           condition: above ? "PRICE_ABOVE" : "PRICE_BELOW",
           threshold: ent,
-          notes: `Plan ${isLong ? "LONG" : "SHORT"} ${ticker.trim().toUpperCase()} — entry $${ent}, stop $${stp}, target $${tgt}, R:R ${rr.toFixed(2)}, ${shares} sh (risk ${money(riskDollar)})`,
+          notes: `Plan ${isLong ? "LONG" : "SHORT"} ${ticker.trim().toUpperCase()} — entry ${money(ent)}, stop ${money(stp)}, target ${money(tgt)}, R:R ${rr.toFixed(2)}, ${shares} sh (risk ${money(riskDollar)})`,
         }),
       });
       const json = await res.json();
       if (json.success) {
-        setMsg({ ok: true, text: `Entry alert set: notify when ${ticker.trim().toUpperCase()} hits $${ent}. The full plan is in the alert note.` });
+        setMsg({ ok: true, text: `Entry alert set: notify when ${ticker.trim().toUpperCase()} hits ${money(ent)}. The full plan is in the alert note.` });
       } else {
         setMsg({ ok: false, text: json.error || "Failed to create alert" });
       }
@@ -187,14 +191,14 @@ export default function TradePlanPage() {
               </Box>
               {current != null && (
                 <Typography variant="caption" sx={{ color: themeColors.textMuted, display: "block", mb: 1 }}>
-                  Current: <b style={{ color: themeColors.gold }}>${current.toFixed(2)}</b> (live, matches broker)
+                  Current: <b style={{ color: themeColors.gold }}>{money(current)}</b> (live, matches broker)
                 </Typography>
               )}
               <Grid container spacing={2}>
-                <Grid size={6}><TextField fullWidth size="small" label="Entry" value={entry} onChange={(e) => setEntry(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }} /></Grid>
-                <Grid size={6}><TextField fullWidth size="small" label="Stop" value={stop} onChange={(e) => setStop(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }} /></Grid>
-                <Grid size={6}><TextField fullWidth size="small" label="Target" value={target} onChange={(e) => setTarget(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }} /></Grid>
-                <Grid size={6}><TextField fullWidth size="small" label="Account" value={account} onChange={(e) => setAccount(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> } }} /></Grid>
+                <Grid size={6}><TextField fullWidth size="small" label="Entry" value={entry} onChange={(e) => setEntry(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">{sign}</InputAdornment> } }} /></Grid>
+                <Grid size={6}><TextField fullWidth size="small" label="Stop" value={stop} onChange={(e) => setStop(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">{sign}</InputAdornment> } }} /></Grid>
+                <Grid size={6}><TextField fullWidth size="small" label="Target" value={target} onChange={(e) => setTarget(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">{sign}</InputAdornment> } }} /></Grid>
+                <Grid size={6}><TextField fullWidth size="small" label="Account" value={account} onChange={(e) => setAccount(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { startAdornment: <InputAdornment position="start">{sign}</InputAdornment> } }} /></Grid>
                 <Grid size={6}><TextField fullWidth size="small" label="Risk %" value={riskPct} onChange={(e) => setRiskPct(e.target.value.replace(/[^0-9.]/g, ""))} slotProps={{ input: { endAdornment: <InputAdornment position="end">%</InputAdornment> } }} /></Grid>
               </Grid>
               <Box sx={{ display: "flex", gap: 1, mt: 2, flexWrap: "wrap" }}>
@@ -244,7 +248,7 @@ export default function TradePlanPage() {
                   <Grid container spacing={2.5}>
                     <Grid size={4}><Stat label="Shares" value={String(shares)} color={themeColors.gold} /></Grid>
                     <Grid size={4}><Stat label="Position" value={money(positionSize)} /></Grid>
-                    <Grid size={4}><Stat label="Risk $" value={money(riskDollar)} color={themeColors.error} /></Grid>
+                    <Grid size={4}><Stat label="Risk" value={money(riskDollar)} color={themeColors.error} /></Grid>
                     <Grid size={4}><Stat label="Reward:Risk" value={`${rr.toFixed(2)} : 1`} color={rr >= 2 ? themeColors.success : undefined} /></Grid>
                     <Grid size={4}><Stat label="Risk / share" value={money(riskPerShare)} /></Grid>
                     <Grid size={4}><Stat label="Reward / share" value={money(rewardPerShare)} color={themeColors.success} /></Grid>
@@ -270,7 +274,7 @@ export default function TradePlanPage() {
                     disabled={creating || !targetSane}
                     sx={{ mt: 3 }}
                   >
-                    Arm entry-trigger alert at ${ent}
+                    Arm entry-trigger alert at {money(ent)}
                   </Button>
                   {msg && (
                     <MuiAlert severity={msg.ok ? "success" : "warning"} sx={{ mt: 2 }} onClose={() => setMsg(null)}>

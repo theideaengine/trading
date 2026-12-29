@@ -54,6 +54,15 @@ beforeEach(() => {
   portfolioFindMany.mockReset().mockResolvedValue([]);
 });
 
+/** Ten shares at 100 euro and six at 100 dollars, bought for far less: the alert has to read the value, not the cost. */
+function twoCurrencyBook() {
+  const row = (ticker: string, shares: number, currency: string) => ({ id: ticker, ticker, shares, avgCost: 1, currency, currentPrice: null, marketValue: null, unrealizedPnl: null, valueCurrency: null });
+  portfolioFindMany.mockResolvedValue([
+    { id: "b1", name: "Book", broker: "demo", baseCurrency: "EUR", accountValue: null, accountCurrency: null, cash: null, positions: [row("EEE", 10, "EUR"), row("UUU", 6, "USD")], trades: [] },
+  ] as never);
+  getQuote.mockImplementation(async (t: string) => ({ price: 100, change: 0, changePercent: 0, currency: t === "EEE" ? "EUR" : "USD" }));
+}
+
 describe("checkAlerts", () => {
   it("does nothing when there are no active alerts", async () => {
     findMany.mockResolvedValue([]);
@@ -125,9 +134,7 @@ describe("checkAlerts", () => {
 
   it("values a portfolio alert in the user's base currency", async () => {
     findMany.mockResolvedValue([alert({ id: "p", ticker: "PORTFOLIO", condition: "PORTFOLIO_VALUE_ABOVE", threshold: 1500 })]);
-    portfolioFindMany.mockResolvedValue([
-      { baseCurrency: "EUR", positions: [{ marketValue: 1000, shares: 1, currentPrice: 1, avgCost: 1, currency: "EUR" }, { marketValue: 600, shares: 1, currentPrice: 1, avgCost: 1, currency: "USD" }] },
-    ] as never);
+    twoCurrencyBook();
     getRate.mockResolvedValue(0.5); // 600 USD = 300 EUR
     const r = await checkAlerts({ now: NOW });
     expect(r.triggered).toBe(0); // 1300 < 1500
@@ -139,9 +146,7 @@ describe("checkAlerts", () => {
   it("converts into a dollar base, not into the currency of each book", async () => {
     userBase = "USD";
     findMany.mockResolvedValue([alert({ id: "p", ticker: "PORTFOLIO", condition: "PORTFOLIO_VALUE_ABOVE", threshold: 1500 })]);
-    portfolioFindMany.mockResolvedValue([
-      { baseCurrency: "EUR", positions: [{ marketValue: 1000, shares: 1, currentPrice: 1, avgCost: 1, currency: "EUR" }, { marketValue: 600, shares: 1, currentPrice: 1, avgCost: 1, currency: "USD" }] },
-    ] as never);
+    twoCurrencyBook();
     getRate.mockImplementation(async (from: string, to: string) => (from === "EUR" && to === "USD" ? 1.1 : null));
     const r = await checkAlerts({ now: NOW });
     expect(getRate).toHaveBeenCalledWith("EUR", "USD");
@@ -150,9 +155,7 @@ describe("checkAlerts", () => {
 
   it("skips a portfolio alert when an exchange rate is missing instead of guessing 1.0", async () => {
     findMany.mockResolvedValue([alert({ ticker: "PORTFOLIO", condition: "PORTFOLIO_VALUE_BELOW", threshold: 1_000_000 })]);
-    portfolioFindMany.mockResolvedValue([
-      { baseCurrency: "EUR", positions: [{ marketValue: 100, shares: 1, currentPrice: 1, avgCost: 1, currency: "USD" }] },
-    ] as never);
+    twoCurrencyBook();
     getRate.mockResolvedValue(null);
     expect((await checkAlerts({ now: NOW })).triggered).toBe(0);
     expect(update).not.toHaveBeenCalled();

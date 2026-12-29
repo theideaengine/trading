@@ -10,30 +10,24 @@ import Sparkline from "@/components/ui/Sparkline";
 import NewsFeed from "@/components/stock/NewsFeed";
 import type { UpcomingEvent } from "@/lib/services/upcomingEvents";
 import { useMoney } from "@/components/ui/BaseCurrency";
+import { mergeHoldings, movedMost, noEventText, type Holding } from "@/lib/services/overview";
+import { formatPrice } from "@/lib/formatCurrency";
 
-interface Position {
-  id: string;
-  ticker: string;
-  shares: number;
-  dailyChange: number;
-  dailyChangePercent: number;
-  unrealizedPLPercent: number;
-  /** Market value in the base currency. */
-  valueInTotals: number | null;
-}
+type Position = Holding;
 interface Live {
   portfolios: { id: string; positions: Position[] }[];
   totals: { value: number; dailyChange: number; unrealizedPL: number; portfoliosExcluded: number } | null;
 }
 interface Market {
   regime: { trend: "Bullish" | "Bearish" | "Mixed"; vix: number | null; vixLabel: string | null };
-  breadth: { pctGreen: number };
+  breadth: { pctGreen: number; total: number };
 }
 interface Index { ticker: string; name: string; price: number; pct: number; spark: number[] }
 interface Mover { symbol: string; name: string; price: number; changePercent: number }
 interface Watchlist { id: string; name: string; items: { id: string; ticker: string; notes: string | null; targetPrice: number | null }[] }
 
-const INDICES = [["SPY", "S&P 500"], ["QQQ", "Nasdaq 100"], ["DIA", "Dow Jones"], ["IWM", "Russell 2000"]] as const;
+// The index funds that follow each index: their prices are fund prices, not index levels, and are labelled so.
+const INDICES = [["SPY", "S&P 500 (SPY)"], ["QQQ", "Nasdaq 100 (QQQ)"], ["DIA", "Dow Jones (DIA)"], ["IWM", "Russell 2000 (IWM)"]] as const;
 /** Where the flags stand, in percent of the picture: open water, above the headline and left of the light. */
 const SPOTS = [[5, 10], [29, 18], [54, 9], [77, 17], [16, 33], [42, 36], [66, 31], [88, 6]] as const;
 
@@ -50,21 +44,11 @@ async function get<T>(url: string): Promise<T | null> {
   }
 }
 
-/** The same share in two accounts is one flag. */
-function merge(live: Live | null): Position[] {
-  const by = new Map<string, Position>();
-  for (const p of live?.portfolios.flatMap((b) => b.positions) ?? []) {
-    const seen = by.get(p.ticker);
-    by.set(p.ticker, seen ? { ...seen, shares: seen.shares + p.shares, valueInTotals: seen.valueInTotals === null || p.valueInTotals === null ? null : seen.valueInTotals + p.valueInTotals } : p);
-  }
-  return [...by.values()].sort((a, b) => (b.valueInTotals ?? 0) - (a.valueInTotals ?? 0));
-}
-
 export default function OverviewPage() {
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const [live, setLive] = useState<Live | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [events, setEvents] = useState<UpcomingEvent[] | null>(null);
+  const [upcoming, setUpcoming] = useState<{ events: UpcomingEvent[]; tracked: number | null; uncovered: string[] } | null>(null);
   const [market, setMarket] = useState<Market | null>(null);
   const [indices, setIndices] = useState<Index[] | null>(null);
   const [movers, setMovers] = useState<Mover[] | null>(null);
@@ -74,7 +58,7 @@ export default function OverviewPage() {
     let on = true;
     const put = <T,>(set: (v: T) => void) => (v: T) => { if (on) set(v); };
     get<Live>("/api/portfolio/live").then((v) => { if (on) { setLive(v); setLoaded(true); } });
-    get<{ events: UpcomingEvent[] }>("/api/events/upcoming").then((v) => put(setEvents)(v?.events ?? []));
+    get<{ events: UpcomingEvent[]; tracked: number; uncovered: string[] }>("/api/events/upcoming").then((v) => put(setUpcoming)(v ?? { events: [], tracked: null, uncovered: [] }));
     get<Market>("/api/market/overview").then(put(setMarket));
     get<{ catalysts: Mover[] }>("/api/catalysts?assetClass=stock").then((v) => put(setMovers)(v?.catalysts?.slice(0, 5) ?? []));
     get<Watchlist[]>("/api/watchlists").then((v) => put(setLists)(v ?? []));
@@ -90,12 +74,14 @@ export default function OverviewPage() {
     return () => { on = false; };
   }, []);
 
-  const positions = merge(live);
+  const positions = mergeHoldings(live?.portfolios.flatMap((b) => b.positions) ?? []);
   const value = live?.totals?.value ?? 0;
   const day = live?.totals?.dailyChange ?? 0;
-  const main = [...positions].sort((a, b) => (day < 0 ? a.dailyChange - b.dailyChange : b.dailyChange - a.dailyChange))[0];
+  const main = movedMost(positions, day);
+  const foreign = positions.some((p) => p.positionCurrency.toUpperCase() !== currency);
+  const unpriced = positions.filter((p) => p.unpriced).map((p) => p.ticker);
   const head = !loaded ? "Reading your positions" : positions.length === 0 ? "No positions yet." : Math.abs(day) < 1 ? "No change today." : `${day > 0 ? "Up" : "Down"} ${money(Math.abs(day))} today.`;
-  const next = events?.find((e) => e.held) ?? events?.[0];
+  const next = upcoming?.events.find((e) => e.held) ?? upcoming?.events[0];
 
   return (
     <>
@@ -117,6 +103,8 @@ export default function OverviewPage() {
               <p>
                 {money(value)} in {positions.length} {positions.length === 1 ? "position" : "positions"}.
                 {main && Math.abs(day) >= 1 && ` ${main.ticker} moved it most.`}
+                {Math.abs(day) >= 1 && foreign && " Today counts price moves, not exchange rate moves."}
+                {unpriced.length > 0 && ` No price for ${unpriced.join(", ")}, so not counted.`}
                 {(live?.totals?.portfoliosExcluded ?? 0) > 0 && " One account is left out because an exchange rate is missing."}
               </p>
             )}
@@ -126,7 +114,7 @@ export default function OverviewPage() {
               </p>
             )}
           </div>
-          {events && <Ticket event={next} />}
+          {upcoming && <Ticket event={next} none={noEventText(upcoming.tracked, upcoming.uncovered.length)} />}
         </div>
       </section>
 
@@ -139,19 +127,20 @@ export default function OverviewPage() {
                 {positions.slice(0, 7).map((p) => (
                   <tr key={p.ticker}>
                     <td><Link href={`/stock/${p.ticker}`}>{p.ticker}</Link></td>
-                    <td>{p.valueInTotals == null ? "no rate" : money(p.valueInTotals)}</td>
-                    <td className={tone(p.dailyChangePercent)}>{pct(p.dailyChangePercent)}</td>
-                    <td className={tone(p.unrealizedPLPercent)}>{pct(p.unrealizedPLPercent)}</td>
+                    <td>{p.valueInTotals == null ? (p.unpriced ? "no price" : "no rate") : money(p.valueInTotals)}</td>
+                    <td className={tone(p.dailyChangePercent)}>{p.unpriced ? "—" : pct(p.dailyChangePercent)}</td>
+                    <td className={tone(p.unrealizedPLPercent)}>{p.unpriced ? "—" : pct(p.unrealizedPLPercent)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
+          {positions.some((p) => p.fxLeftOut) && <p className="soft">“Since bought” leaves out exchange rate moves since the purchase.</p>}
         </Tile>
         <Tile title="The market" href="/market" link="Market">
           {market && (
             <p className="soft">
-              {market.regime.trend === "Bullish" ? "Above its long-term average" : market.regime.trend === "Bearish" ? "Below its long-term average" : "Near its long-term average"}. {Math.round(market.breadth.pctGreen)} % of shares are up today
+              {market.regime.trend === "Bullish" ? "S&P 500 (SPY) is above its 50 and 200 day averages" : market.regime.trend === "Bearish" ? "S&P 500 (SPY) is below its 50 and 200 day averages" : "S&P 500 (SPY) is between its 50 and 200 day averages"}. {Math.round(market.breadth.pctGreen)} % of the {market.breadth.total} names on the scanner list are up today
               {market.regime.vix != null && `, VIX ${market.regime.vix.toFixed(1)}`}.
             </p>
           )}
@@ -190,7 +179,7 @@ export default function OverviewPage() {
                 <li key={w.id}>
                   <Link href={`/stock/${w.ticker}`}>
                     <span>{w.ticker}{w.notes && <small>{w.notes}</small>}</span>
-                    {w.targetPrice != null && <b>target {usd(w.targetPrice)}</b>}
+                    {w.targetPrice != null && <b>target {formatPrice(w.targetPrice)}</b>}
                   </Link>
                 </li>
               ))}
@@ -208,12 +197,13 @@ export default function OverviewPage() {
   );
 }
 
-function Ticket({ event }: { event?: UpcomingEvent }) {
+function Ticket({ event, none }: { event?: UpcomingEvent; none: string }) {
   if (!event)
     return (
       <aside className="ticket">
         <span>Next up</span>
-        <strong>Nothing in the next 14 days</strong>
+        <strong>{none}</strong>
+        {none !== "Nothing in the next 14 days" && <Link href="/events">Open Events to look them up</Link>}
       </aside>
     );
   const date = new Date(`${event.date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });

@@ -62,6 +62,8 @@ export interface Signal {
   /** ISO date of the latest price bar used. */
   asOf: string | null;
   dataPoints: number;
+  /** Currency the share trades in, when a quote named it. */
+  currency?: string;
   /** Higher-timeframe (weekly) trend + whether it agrees with the daily trend. */
   weeklyTrend?: Trend;
   confluence?: "aligned" | "divergent" | "neutral";

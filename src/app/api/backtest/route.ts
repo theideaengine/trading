@@ -3,7 +3,7 @@ import { z } from "zod";
 import { verifyAuth } from "@/lib/auth";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { standardRateLimit, rateLimitResponse } from "@/lib/rateLimit";
-import { getHistoricalPrices } from "@/lib/services/yahooFinance";
+import { getHistoricalPrices, getQuote } from "@/lib/services/yahooFinance";
 import { runBacktest, type StrategyId } from "@/lib/services/backtest";
 import { getCached, setCache, TTL } from "@/lib/services/cache";
 import { routeLogger as logger } from "@/lib/routeLogger";
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       return apiError("Not enough price history to backtest", 400);
 
     const result = runBacktest(bars, strategy as StrategyId, params);
-    const payload = { ticker: sym, period, ...result };
+    const payload = { ticker: sym, period, currency: (await getQuote(sym))?.currency, ...result };
     await setCache(cacheKey, payload, TTL.SCREENER); // 1h
     return apiSuccess(payload);
   } catch (error) {

@@ -23,11 +23,13 @@ import {
 } from "@mui/material";
 import { TrendingUp, TrendingDown, ShowChart } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface RsRow {
   ticker: string;
   name: string;
   price: number;
+  currency?: string;
   sector: string;
   ret1m: number | null;
   ret3m: number | null;
@@ -194,7 +196,7 @@ export default function RelativeStrengthPage() {
                           {r.name}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right">${r.price.toFixed(2)}</TableCell>
+                      <TableCell align="right">{formatPrice(r.price, r.currency)}</TableCell>
                       <TableCell align="right" sx={{ color: pctColor(r.ret1m) }}>{fmtPct(r.ret1m)}</TableCell>
                       <TableCell align="right" sx={{ color: pctColor(r.ret3m) }}>{fmtPct(r.ret3m)}</TableCell>
                       <TableCell align="right" sx={{ color: pctColor(r.ret6m) }}>{fmtPct(r.ret6m)}</TableCell>

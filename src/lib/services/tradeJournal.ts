@@ -4,6 +4,8 @@
  * Supports both long (buy->sell) and short (sell->buy) round-trips, including
  * position flips. Fees are prorated across matched shares. Research only. */
 
+import { isMinorUnit } from "./fxUnits";
+
 export interface ExecutionInput {
   portfolioId: string;
   ticker: string;
@@ -27,7 +29,7 @@ export interface ClosedTrade {
   exitDate: string;
   holdingDays: number;
   pnl: number; // net of prorated fees, in `currency`
-  returnPct: number; // on cost of the matched shares
+  returnPct: number; // net of fees, on cost of the matched shares
   /** Currency of entryPrice / exitPrice / pnl. */
   currency: string | null;
   /** pnl in the stats currency (USD); null when no FX rate was available. */
@@ -119,7 +121,9 @@ export function buildJournal(
       if (shares <= EPS) continue;
       const isBuy = e.side.toUpperCase() === "BUY";
       const execDate = new Date(e.executedAt);
-      const ccy = e.currency ? e.currency.trim().toUpperCase() || null : null;
+      // "GBp" is pence: upper-casing it would turn it into pounds.
+      const given = e.currency?.trim() ?? "";
+      const ccy = given ? (isMinorUnit(given) ? given : given.toUpperCase()) : null;
       const feePerShare = shares > 0 ? (e.fees || 0) / shares : 0;
 
       const openSide = lots[0]?.side ?? null;
@@ -170,7 +174,7 @@ export function buildJournal(
           exitDate: execDate.toISOString(),
           holdingDays,
           pnl: gross - fee,
-          returnPct: cost > 0 ? (gross / cost) * 100 : 0,
+          returnPct: cost > 0 ? ((gross - fee) / cost) * 100 : 0,
           currency: ccy,
           pnlUsd: usdOf(gross - fee, ccy),
         });

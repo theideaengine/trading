@@ -71,7 +71,7 @@ describe("valuePortfolios in another base currency", () => {
   });
 
   it("names the base currency in the warning when a rate is missing", () => {
-    const r = valuePortfolios([book({ id: "x", positions: [pos({ ticker: "AAA", currency: "SEK", avgCost: 10 })] })], new Map(), usdRate, "USD");
+    const r = valuePortfolios([book({ id: "x", positions: [pos({ ticker: "AAA", currency: "SEK", avgCost: 10 })] })], new Map([["AAA", { price: 10, change: 0, changePercent: 0, currency: "SEK" }]]), usdRate, "USD");
     expect(r.warnings.join(" ")).toContain("excluded from the USD totals");
   });
 });

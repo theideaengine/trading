@@ -22,6 +22,7 @@ interface SetupResult {
   price: number | null;
   changePercent: number | null;
   asOf: string | null;
+  currency?: string;
   setups: Setup[];
 }
 
@@ -107,6 +108,7 @@ export async function POST(request: NextRequest) {
           price: quote?.price ?? closes[closes.length - 1],
           changePercent: quote?.changePercent ?? null,
           asOf: history[history.length - 1]?.date ?? null,
+          currency: quote?.currency,
           setups,
         });
       } catch (error) {

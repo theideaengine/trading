@@ -231,6 +231,10 @@ export function holdingsFromValuation(
     const p = inputs[i];
     if (!p) return;
     for (const pos of vp.positions) {
+      if (pos.unpriced) {
+        excluded.push(`${p.name}: ${pos.ticker} (no price)`);
+        continue;
+      }
       const r = rate(pos.positionCurrency, totalsCcy);
       if (r === null || pos.fxMissing) {
         excluded.push(`${p.name}: ${pos.ticker} (no ${pos.positionCurrency} rate)`);

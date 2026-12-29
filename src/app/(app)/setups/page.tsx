@@ -16,6 +16,7 @@ import {
 } from "@mui/material";
 import { Insights, TrendingUp, TrendingDown, Remove } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface Setup {
   key: string;
@@ -29,6 +30,7 @@ interface SetupResult {
   price: number | null;
   changePercent: number | null;
   asOf: string | null;
+  currency?: string;
   setups: Setup[];
 }
 interface ScanResult {
@@ -235,7 +237,7 @@ export default function SetupsPage() {
                     </Typography>
                     {r.price != null && (
                       <Typography sx={{ fontWeight: 600 }}>
-                        ${r.price.toFixed(2)}
+                        {formatPrice(r.price, r.currency)}
                       </Typography>
                     )}
                     {r.changePercent != null && (

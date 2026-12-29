@@ -34,6 +34,7 @@ import {
 } from "recharts";
 import { History, PlayArrow, Search } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
 
 type StrategyId = "sma_cross" | "rsi_reversal" | "signal";
 
@@ -48,6 +49,7 @@ interface BTTrade {
 interface BacktestResult {
   ticker: string;
   period: string;
+  currency?: string;
   strategy: StrategyId;
   trades: BTTrade[];
   equity: { date: string; strat: number; hold: number }[];
@@ -374,9 +376,9 @@ export default function BacktestPage() {
                     {result.trades.map((t, i) => (
                       <TableRow key={i} hover>
                         <TableCell>{t.entryDate}</TableCell>
-                        <TableCell align="right">${t.entryPrice.toFixed(2)}</TableCell>
+                        <TableCell align="right">{formatPrice(t.entryPrice, result.currency)}</TableCell>
                         <TableCell>{t.exitDate}</TableCell>
-                        <TableCell align="right">${t.exitPrice.toFixed(2)}</TableCell>
+                        <TableCell align="right">{formatPrice(t.exitPrice, result.currency)}</TableCell>
                         <TableCell align="right" sx={{ fontWeight: 600, color: col(t.returnPct) }}>{pct(t.returnPct)}</TableCell>
                         <TableCell align="right" sx={{ color: themeColors.textSecondary }}>{t.bars}</TableCell>
                       </TableRow>

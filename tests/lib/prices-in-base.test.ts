@@ -30,7 +30,8 @@ describe("bookInBase", () => {
     "USDEUR=X": [day("2031-01-05", 0.8), day("2031-03-02", 0.9), day("2031-03-04", 0.5)],
     "GBPEUR=X": [day("2031-03-02", 1.2)],
   };
-  const currency: Record<string, string> = { AAA: "USD", BBB: "GBp", CCC: "EUR", DDD: "XXX" };
+  // The London line is quoted under its ".L" symbol.
+  const currency: Record<string, string> = { AAA: "USD", BBB: "GBp", "BBB.L": "GBp", CCC: "EUR", DDD: "XXX" };
   beforeEach(() => {
     yahoo.getHistoricalPrices.mockImplementation(async (t: string) => history[t] ?? []);
     yahoo.getQuote.mockImplementation(async (t: string) => ({ currency: currency[t] }));

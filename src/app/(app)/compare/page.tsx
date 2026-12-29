@@ -23,6 +23,7 @@ import { CompareArrows } from "@mui/icons-material";
 import dynamic from "next/dynamic";
 import FmpKeyNote from "@/components/ui/FmpKeyNote";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice, getCurrencySymbol } from "@/lib/formatCurrency";
 
 const ComparisonChart = dynamic(
   () => import("@/components/charts/ComparisonChart"),
@@ -43,6 +44,7 @@ interface CompareResult {
     dividendYield: number | null;
     fiftyTwoWeekHigh: number;
     fiftyTwoWeekLow: number;
+    currency: string;
   } | null;
   profile: {
     sector: string;
@@ -60,11 +62,12 @@ interface CompareResult {
   } | null;
 }
 
-function formatNumber(n: number): string {
-  if (n >= 1e12) return `$${(n / 1e12).toFixed(1)}T`;
-  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(0)}M`;
-  return `$${n.toLocaleString()}`;
+function formatNumber(n: number, currency: string): string {
+  const sign = getCurrencySymbol(currency);
+  if (n >= 1e12) return `${sign}${(n / 1e12).toFixed(1)}T`;
+  if (n >= 1e9) return `${sign}${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${sign}${(n / 1e6).toFixed(0)}M`;
+  return `${sign}${n.toLocaleString()}`;
 }
 
 function CompareContent() {
@@ -150,13 +153,13 @@ function CompareContent() {
           {
             label: "Price",
             values: results.map((r) =>
-              r.quote ? `$${r.quote.price.toFixed(2)}` : null,
+              r.quote ? formatPrice(r.quote.price, r.quote.currency) : null,
             ),
           },
           {
             label: "Market Cap",
             values: results.map((r) =>
-              r.quote ? formatNumber(r.quote.marketCap) : null,
+              r.quote ? formatNumber(r.quote.marketCap, r.quote.currency) : null,
             ),
             rawValues: results.map((r) => r.quote?.marketCap ?? null),
             higherIsBetter: true,
@@ -227,13 +230,13 @@ function CompareContent() {
           {
             label: "52W High",
             values: results.map((r) =>
-              r.quote ? `$${r.quote.fiftyTwoWeekHigh.toFixed(2)}` : null,
+              r.quote ? formatPrice(r.quote.fiftyTwoWeekHigh, r.quote.currency) : null,
             ),
           },
           {
             label: "52W Low",
             values: results.map((r) =>
-              r.quote ? `$${r.quote.fiftyTwoWeekLow.toFixed(2)}` : null,
+              r.quote ? formatPrice(r.quote.fiftyTwoWeekLow, r.quote.currency) : null,
             ),
           },
           {

@@ -145,8 +145,8 @@ describe("buildJournal — fee proration", () => {
     const second = closedTrades.find((t) => t.shares === 6)!;
     expect(first.pnl).toBeCloseTo(40 - (0.5 * 4 + 0.5 * 4), 10); // 36
     expect(second.pnl).toBeCloseTo(60 - 0.5 * 6, 10); // 57
-    // returnPct is on gross, not net of fees
-    expect(first.returnPct).toBe(10);
+    // The return is after fees, like the profit: 36 on a cost of 400.
+    expect(first.returnPct).toBe(9);
   });
 
   it("fees alone can turn a flat trade into a loss", () => {

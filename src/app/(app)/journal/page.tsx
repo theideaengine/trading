@@ -31,6 +31,8 @@ import {
 import Grid from "@mui/material/Grid";
 import { MenuBook, Psychology, Close, Edit, Image as ImageIcon, Replay } from "@mui/icons-material";
 import { themeColors } from "@/lib/theme-constants";
+import { formatPrice } from "@/lib/formatCurrency";
+import { isMinorUnit } from "@/lib/services/fxUnits";
 
 interface JournalEntryView {
   id: string;
@@ -141,6 +143,8 @@ const REPLAY_RULES: { code: string; label: string }[] = [
 const DEFAULT_RULES = ["r1", "r2", "trail2", "hold5"];
 
 const money = (n: number, signed = false, ccy = "USD") => {
+  // Pence keep their own unit: "GBp" upper-cased would read as pounds.
+  if (isMinorUnit(ccy)) return `${signed && n >= 0 ? "+" : ""}${formatPrice(n, ccy, 0)}`;
   let code = ccy.toUpperCase();
   if (!/^[A-Z]{3}$/.test(code)) code = "USD";
   const s = n.toLocaleString("en-GB", {
@@ -670,8 +674,8 @@ export default function JournalPage() {
                               />
                             </TableCell>
                             <TableCell align="right">{t.shares.toLocaleString()}</TableCell>
-                            <TableCell align="right">${t.entryPrice.toFixed(2)}</TableCell>
-                            <TableCell align="right">${t.exitPrice.toFixed(2)}</TableCell>
+                            <TableCell align="right">{formatPrice(t.entryPrice, t.currency)}</TableCell>
+                            <TableCell align="right">{formatPrice(t.exitPrice, t.currency)}</TableCell>
                             <TableCell align="right">{t.holdingDays}d</TableCell>
                             <TableCell align="right" sx={{ color: pnlColor(t.returnPct), fontWeight: 600 }}>
                               {fmtPct(t.returnPct)}
@@ -923,7 +927,7 @@ export default function JournalPage() {
                 size="small"
                 fullWidth
                 slotProps={{ htmlInput: { inputMode: "decimal" } }}
-                helperText={edit.trade ? `entry $${edit.trade.entryPrice.toFixed(2)}` : undefined}
+                helperText={edit.trade ? `entry ${formatPrice(edit.trade.entryPrice, edit.trade.currency)}` : undefined}
               />
               <TextField
                 label="Planned target"

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { verifyAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { exportRows } from "@/lib/services/portfolioExport";
 
 function toCsv(headers: string[], rows: string[][]): string {
   const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -20,19 +21,12 @@ export async function GET(request: NextRequest) {
   try {
     const portfolioId = request.nextUrl.searchParams.get("id");
 
-    const where: Record<string, unknown> = {
-      portfolio: { userId },
-    };
-    if (portfolioId) {
-      where.portfolioId = portfolioId;
-    }
-
-    const positions = await prisma.position.findMany({
-      where,
+    const portfolios = await prisma.portfolio.findMany({
+      where: { userId, ...(portfolioId ? { id: portfolioId } : {}) },
       include: {
-        portfolio: { select: { name: true } },
+        positions: true,
+        trades: { select: { ticker: true, currency: true }, distinct: ["ticker"] },
       },
-      orderBy: { ticker: "asc" },
     });
 
     const headers = [
@@ -48,28 +42,7 @@ export async function GET(request: NextRequest) {
       "Portfolio",
     ];
 
-    const rows = positions.map((p) => {
-      const marketValue = p.currentPrice
-        ? p.shares * p.currentPrice
-        : (p.marketValue ?? 0);
-      const unrealizedPL =
-        // A synced row stores the profit in the account currency; this file is in the position's currency.
-        (p.valueCurrency ? null : p.unrealizedPnl) ??
-        (p.currentPrice ? (p.currentPrice - p.avgCost) * p.shares : 0);
-
-      return [
-        p.ticker,
-        String(p.shares),
-        String(p.avgCost),
-        String(p.currentPrice ?? ""),
-        String(marketValue),
-        String(unrealizedPL),
-        p.currency,
-        p.sector ?? "",
-        p.industry ?? "",
-        p.portfolio.name,
-      ];
-    });
+    const rows = (await exportRows(portfolios)).sort((a, b) => a[0].localeCompare(b[0]));
 
     const csv = toCsv(headers, rows);
     const date = new Date().toISOString().split("T")[0];

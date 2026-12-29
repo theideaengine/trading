@@ -1,4 +1,6 @@
-import { getHistoricalPrices, getQuote } from "./yahooFinance";
+import { getHistoricalPrices } from "./yahooFinance";
+import { getListedQuote } from "./listedQuote";
+import { quoteSymbol } from "./listing";
 import { getRate } from "./forex";
 import { atr } from "./analytics/indicators";
 import { mapLimit, CONCURRENCY } from "./scanUtils";
@@ -56,7 +58,7 @@ function pearson(a: number[], b: number[]): number | null {
 }
 
 export async function computePortfolioRisk(
-  holdings: { ticker: string; shares: number }[],
+  holdings: { ticker: string; shares: number; listingCurrency?: string | null }[],
   base: string,
 ): Promise<PortfolioRisk> {
   const tickers = holdings.map((h) => h.ticker);
@@ -65,9 +67,11 @@ export async function computePortfolioRisk(
     { closes: number[]; atr: number | null; price: number; currency: string; rate: number | null }
   >();
 
+  const listings = new Map(holdings.map((h) => [h.ticker, h.listingCurrency]));
   await mapLimit(tickers, CONCURRENCY, async (t) => {
     try {
-      const bars = await getHistoricalPrices(t, "1y");
+      const listed = listings.get(t);
+      const bars = await getHistoricalPrices(quoteSymbol(t, listed), "1y");
       const closes = bars.map((b) => b.close).filter((c) => c > 0);
       if (closes.length === 0) return;
       const a = lastNum(
@@ -78,8 +82,11 @@ export async function computePortfolioRisk(
           14,
         ),
       );
-      const currency = (await getQuote(t))?.currency || "USD";
-      hist.set(t, { closes, atr: a, price: closes[closes.length - 1], currency, rate: await getRate(currency, base) });
+      const quote = await getListedQuote(t, listed);
+      // Without a quote of its own listing the history may be another share's: left out and named.
+      const currency = quote?.currency || listed || "USD";
+      const rate = !quote && listed ? null : await getRate(currency, base);
+      hist.set(t, { closes, atr: a, price: closes[closes.length - 1], currency, rate });
     } catch {
       /* skip */
     }

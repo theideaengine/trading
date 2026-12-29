@@ -36,6 +36,7 @@ import {
 import { themeColors } from "@/lib/theme-constants";
 import { useUpcomingEarnings } from "@/lib/useUpcomingEarnings";
 import EarningsBadge from "@/components/ui/EarningsBadge";
+import { formatPrice } from "@/lib/formatCurrency";
 
 interface WatchlistItem {
   id: string;
@@ -44,6 +45,7 @@ interface WatchlistItem {
   targetPrice: number | null;
   addedAt: string;
   currentPrice: number | null;
+  currency?: string | null;
   change: number;
   changePercent: number;
   targetProximity: number | null;
@@ -111,7 +113,7 @@ export default function WatchlistsPage() {
       if (res.ok && json.success) {
         setSnackbar({
           open: true,
-          message: `Alert created for ${item.ticker} at $${item.targetPrice}`,
+          message: `Alert created for ${item.ticker} at ${formatPrice(item.targetPrice ?? 0, item.currency)}`,
           severity: "success",
         });
         setAlerts((prev) => [...prev, item.ticker]);
@@ -356,7 +358,7 @@ export default function WatchlistsPage() {
                                   variant="body2"
                                   sx={{ fontWeight: 500 }}
                                 >
-                                  ${item.currentPrice.toFixed(2)}
+                                  {formatPrice(item.currentPrice, item.currency)}
                                 </Typography>
                                 <Typography
                                   variant="caption"
@@ -395,7 +397,7 @@ export default function WatchlistsPage() {
                             {item.targetPrice && (
                               <>
                                 <Chip
-                                  label={`Target: $${item.targetPrice}${item.targetZone === "buy" ? " (BUY)" : item.targetZone === "approaching" ? " (Near)" : ""}`}
+                                  label={`Target: ${formatPrice(item.targetPrice, item.currency)}${item.targetZone === "buy" ? " (BUY)" : item.targetZone === "approaching" ? " (Near)" : ""}`}
                                   size="small"
                                   sx={{
                                     fontSize: "0.75rem",

@@ -33,7 +33,7 @@ import NewsFeed from "@/components/stock/NewsFeed";
 import StockAnalysisTab from "@/components/stock/StockAnalysisTab";
 import OwnershipTab from "@/components/stock/OwnershipTab";
 import { themeColors } from "@/lib/theme-constants";
-import { formatPrice } from "@/lib/formatCurrency";
+import { formatPrice, getCurrencySymbol } from "@/lib/formatCurrency";
 
 const CandlestickChart = dynamic(
   () => import("@/components/charts/CandlestickChart"),
@@ -91,6 +91,7 @@ interface StockData {
 }
 
 interface Financial {
+  reportedCurrency?: string;
   date: string;
   revenue: number;
   grossProfit: number;
@@ -105,10 +106,11 @@ function pct(v: number | null | undefined): string | undefined {
   return typeof v === "number" && Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : undefined;
 }
 
-function formatNumber(n: number): string {
-  if (n >= 1e12) return `$${(n / 1e12).toFixed(1)}T`;
-  if (n >= 1e9) return `$${(n / 1e9).toFixed(1)}B`;
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(0)}M`;
+function formatNumber(n: number, currency: string): string {
+  const sign = getCurrencySymbol(currency === "GBp" ? "GBP" : currency);
+  if (n >= 1e12) return `${sign}${(n / 1e12).toFixed(1)}T`;
+  if (n >= 1e9) return `${sign}${(n / 1e9).toFixed(1)}B`;
+  if (n >= 1e6) return `${sign}${(n / 1e6).toFixed(0)}M`;
   return n.toLocaleString();
 }
 
@@ -290,7 +292,7 @@ export default function StockPage({
       {/* Key Stats */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatCard label="Market Cap" value={formatNumber(quote.marketCap)} />
+          <StatCard label="Market Cap" value={formatNumber(quote.marketCap, quote.currency)} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
           <StatCard
@@ -553,8 +555,8 @@ export default function StockPage({
                   {(financials.income ?? []).map((row) => (
                     <TableRow key={row.date}>
                       <TableCell>{row.date.slice(0, 4)}</TableCell>
-                      <TableCell>{formatNumber(row.revenue)}</TableCell>
-                      <TableCell>{formatNumber(row.grossProfit)}</TableCell>
+                      <TableCell>{formatNumber(row.revenue, row.reportedCurrency ?? quote.currency)}</TableCell>
+                      <TableCell>{formatNumber(row.grossProfit, row.reportedCurrency ?? quote.currency)}</TableCell>
                       <TableCell
                         sx={{
                           color:
@@ -563,9 +565,9 @@ export default function StockPage({
                               : themeColors.error,
                         }}
                       >
-                        {formatNumber(row.netIncome)}
+                        {formatNumber(row.netIncome, row.reportedCurrency ?? quote.currency)}
                       </TableCell>
-                      <TableCell>${row.eps?.toFixed(2)}</TableCell>
+                      <TableCell>{row.eps == null ? "—" : formatPrice(row.eps, row.reportedCurrency ?? quote.currency)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

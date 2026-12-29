@@ -1,12 +1,6 @@
 import { verifyAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-function toCsv(headers: string[], rows: string[][]): string {
-  const escape = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  return [headers.join(","), ...rows.map((r) => r.map(escape).join(","))].join(
-    "\n",
-  );
-}
+import { toCsv } from "@/lib/csv";
 
 export async function GET() {
   let userId: string;

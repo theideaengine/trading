@@ -6,7 +6,9 @@ import { getHistoricalPrices } from "@/lib/services/yahooFinance";
 import { bookInBase } from "@/lib/services/pricesInBase";
 import { routeLogger as logger } from "@/lib/routeLogger";
 import { getBaseCurrency } from "@/lib/services/baseCurrency";
-import { mwrFromFlows, twr } from "@/lib/services/returns";
+import { mwrFromFlows, twr, withFlows } from "@/lib/services/returns";
+import { dayRates } from "@/lib/services/pricesInBase";
+import { toPortfolioInput, valueLive } from "@/lib/services/portfolioLive";
 import {
   buildDailyValuesFromTrades,
   computePerformanceStats,
@@ -19,7 +21,7 @@ interface DailyPoint {
   date: string;
   portfolioValue: number;
   portfolioCumReturn: number;
-  benchmarkCumReturn: number;
+  benchmarkCumReturn: number | null;
 }
 
 interface DrawdownPoint {
@@ -121,15 +123,21 @@ export async function GET(request: NextRequest) {
         select: { date: true, totalValue: true, cashFlow: true },
       }),
     ]);
-    const timeWeighted = twr(
-      twrRows.map((s) => ({ date: s.date, value: s.totalValue, cashFlow: s.cashFlow })),
-    );
-    const moneyWeighted = (nav: number) =>
-      mwrFromFlows(
-        flowRows.map((f) => ({ date: f.date, amount: f.amount })),
-        nav,
-        new Date(),
-      );
+    const timeWeighted = twr(withFlows(twrRows.map((s) => ({ date: s.date, value: s.totalValue })), flowRows));
+    // Snapshots are stored in the base currency; trades and Yahoo closes are converted into it, day by day.
+    const valueCurrency = await getBaseCurrency(userId);
+    // The end value of the money-weighted return is what the portfolio is worth now, cash included: the flows are
+    // the account's deposits, so holdings alone would read uninvested cash as a loss.
+    const live = await valueLive([toPortfolioInput(portfolio)], valueCurrency);
+    const nav = live.portfolios[0].exclusions.length === 0 && live.portfolios[0].value !== null ? live.totals.value : null;
+    const moneyWeighted = () =>
+      nav === null
+        ? { ...mwrFromFlows([], 0, new Date()), navMissing: true }
+        : mwrFromFlows(
+            flowRows.map((f) => ({ date: f.date, amount: f.amount })),
+            nav,
+            new Date(),
+          );
 
     // Get unique tickers from positions and trades
     const tickers = [
@@ -157,8 +165,8 @@ export async function GET(request: NextRequest) {
         annualizedReturn: null,
         annualizedNote: "no market days in the window",
         spanDays: 0,
-        benchmarkReturn: 0,
-        alpha: 0,
+        benchmarkReturn: null,
+        alpha: null,
         maxDrawdown: 0,
         maxDrawdownDate: null,
         volatility: null,
@@ -168,7 +176,7 @@ export async function GET(request: NextRequest) {
         performanceHistory: [],
         drawdownHistory: [],
         monthlyReturns: [],
-        mwr: moneyWeighted(twrRows.length ? twrRows[twrRows.length - 1].totalValue : 0),
+        mwr: moneyWeighted(),
         twr: timeWeighted,
         flowsUsed: flowRows.length,
       });
@@ -179,7 +187,6 @@ export async function GET(request: NextRequest) {
       date: Date;
       totalValue: number;
       totalCost: number;
-      cashFlow: number;
     }> = await prisma.portfolioSnapshot.findMany({
       where: {
         portfolioId,
@@ -189,8 +196,6 @@ export async function GET(request: NextRequest) {
     });
 
     let dailyValues: Array<{ date: string; value: number; cost: number; flow: number }>;
-    // Snapshots are stored in the base currency; trades and Yahoo closes are converted into it, day by day.
-    const valueCurrency = await getBaseCurrency(userId);
     const book =
       snapshots.length > 10
         ? null
@@ -206,12 +211,12 @@ export async function GET(request: NextRequest) {
     const excluded = book?.excluded ?? [];
 
     if (!book) {
-      // Use snapshots - each day's external flow (cash_flows) is stored on the snapshot.
-      dailyValues = snapshots.map((s) => ({
+      // Use snapshots - each carries the external flows (cash_flows) since the one before it.
+      dailyValues = withFlows(snapshots, flowRows).map((s) => ({
         date: s.date.toISOString().split("T")[0],
         value: s.totalValue,
         cost: s.totalCost,
-        flow: s.cashFlow || 0,
+        flow: s.cashFlow,
       }));
     } else {
       // Calculate from trades on-the-fly
@@ -275,8 +280,8 @@ export async function GET(request: NextRequest) {
         annualizedReturn: null,
         annualizedNote: "return on cost of the current holdings, no value history in the window",
         spanDays: 0,
-        benchmarkReturn: 0,
-        alpha: totalReturn,
+        benchmarkReturn: null,
+        alpha: null,
         maxDrawdown: 0,
         maxDrawdownDate: null,
         volatility: null,
@@ -286,7 +291,7 @@ export async function GET(request: NextRequest) {
         performanceHistory: [],
         drawdownHistory: [],
         monthlyReturns: [],
-        mwr: moneyWeighted(currentValue),
+        mwr: moneyWeighted(),
         twr: timeWeighted,
         flowsUsed: flowRows.length,
       });
@@ -297,7 +302,6 @@ export async function GET(request: NextRequest) {
     const points: ValuePoint[] = dailyValues.map((d) => ({ date: d.date, value: d.value, flow: d.flow }));
     const stats = computePerformanceStats(points, { riskFreePct: 4 });
     const totalReturn = stats.periodReturnPct ?? 0;
-    const endValue = dailyValues[dailyValues.length - 1].value;
     const cumByDate = new Map(stats.cumulative.map((c) => [c.date, c.cumPct]));
 
     // SPY benchmark return — measured over the SAME window as the portfolio.
@@ -317,23 +321,26 @@ export async function GET(request: NextRequest) {
       }
       return close;
     };
-    const spyStart = spyCloseAsOf(dailyValues[0].date) ?? spySorted[0]?.close ?? 1;
-    const spyEnd =
-      spyCloseAsOf(dailyValues[dailyValues.length - 1].date) ??
-      spySorted[spySorted.length - 1]?.close ??
-      spyStart;
-    const benchmarkReturn = ((spyEnd - spyStart) / spyStart) * 100;
-    const alpha = totalReturn - benchmarkReturn;
+    // SPY is in dollars: converted to the base currency day by day, so both sides of the comparison move alike.
+    const usdRate = (await dayRates(["USD"], valueCurrency)).get("USD");
+    const spyInBase = (dateStr: string): number | null => {
+      const close = spyCloseAsOf(dateStr);
+      return close === null || !usdRate ? null : close * usdRate(dateStr);
+    };
+    const spyStart = spyInBase(dailyValues[0].date) ?? (usdRate ? spySorted[0].close * usdRate(spySorted[0].date) : null);
+    const spyEnd = spyInBase(dailyValues[dailyValues.length - 1].date);
+    const benchmarkReturn = spyStart && spyEnd !== null ? ((spyEnd - spyStart) / spyStart) * 100 : null;
+    const alpha = benchmarkReturn === null ? null : totalReturn - benchmarkReturn;
 
     // Performance history: raw value for the chart axis, flow-adjusted cumulative return.
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const performanceHistory: DailyPoint[] = dailyValues.map((dv) => {
-      const spyPrice = spyCloseAsOf(dv.date);
+      const spyPrice = spyInBase(dv.date);
       return {
         date: dv.date,
         portfolioValue: r2(dv.value),
         portfolioCumReturn: r2(cumByDate.get(dv.date) ?? 0),
-        benchmarkCumReturn: spyPrice ? r2(((spyPrice - spyStart) / spyStart) * 100) : 0,
+        benchmarkCumReturn: spyPrice && spyStart ? r2(((spyPrice - spyStart) / spyStart) * 100) : null,
       };
     });
     const drawdownHistory: DrawdownPoint[] = stats.drawdown.map((d) => ({ date: d.date, drawdown: r2(d.drawdownPct) }));
@@ -347,8 +354,8 @@ export async function GET(request: NextRequest) {
       annualizedReturn: n2(stats.annualizedPct),
       annualizedNote: stats.annualizedNote,
       spanDays: stats.spanDays,
-      benchmarkReturn: r2(benchmarkReturn),
-      alpha: r2(alpha),
+      benchmarkReturn: n2(benchmarkReturn),
+      alpha: n2(alpha),
       maxDrawdown: r2(stats.maxDrawdownPct),
       maxDrawdownDate: stats.maxDrawdownDate,
       volatility: n2(stats.volatilityPct),
@@ -358,7 +365,7 @@ export async function GET(request: NextRequest) {
       performanceHistory,
       drawdownHistory,
       monthlyReturns,
-      mwr: moneyWeighted(endValue),
+      mwr: moneyWeighted(),
       twr: timeWeighted,
       flowsUsed: flowRows.length,
     });

@@ -156,6 +156,21 @@ export function mwrFromFlows(flows: ExternalFlow[], nav: number, navDate: string
   return { annualizedPct: null, periodPct, spanDays, since, flows: used.length };
 }
 
+/**
+ * Each point with the money that came in or went out since the point before it. Snapshots are only taken when the app
+ * is opened, so a deposit on a day without one belongs to the next snapshot. Flows up to the first point are already
+ * inside its value.
+ */
+export function withFlows<T extends { date: string | Date }>(points: T[], flows: ExternalFlow[]): (T & { cashFlow: number })[] {
+  const sorted = [...points].sort((a, b) => (dayOf(a.date) < dayOf(b.date) ? -1 : 1));
+  return sorted.map((p, i) => {
+    const day = dayOf(p.date);
+    const prev = i > 0 ? dayOf(sorted[i - 1].date) : null;
+    const cashFlow = prev === null ? 0 : flows.reduce((s, f) => (dayOf(f.date) > prev && dayOf(f.date) <= day ? s + f.amount : s), 0);
+    return { ...p, cashFlow };
+  });
+}
+
 export interface SnapshotPoint {
   date: string | Date;
   value: number;
@@ -247,7 +262,8 @@ export interface DrawdownResult {
   start: string | null;
 }
 
-export function drawdownSeries(points: { date: string | Date; value: number }[]): DrawdownResult {
+/** Falls are measured with deposits and withdrawals (`cashFlow`) taken out: taking money out is not a loss. */
+export function drawdownSeries(points: { date: string | Date; value: number; cashFlow?: number }[]): DrawdownResult {
   const ps = [...points]
     .filter((p) => Number.isFinite(p.value))
     .sort((a, b) => (dayOf(a.date) < dayOf(b.date) ? -1 : 1));
@@ -257,13 +273,22 @@ export function drawdownSeries(points: { date: string | Date; value: number }[])
   let maxDd = 0;
   let maxPeakDate: string | null = null;
   let maxTroughDate: string | null = null;
+  // The value with the flows taken out, chained day by day, in the units of the first value.
+  let index = 0;
+  let previous = 0;
+  let indexPeak = -Infinity;
   for (const p of ps) {
     const d = dayOf(p.date);
-    if (p.value > peak) {
+    const growth = previous > 0 ? (p.value - (p.cashFlow || 0)) / previous : null;
+    if (growth === null) index = p.value;
+    else if (growth > 0) index *= growth;
+    previous = p.value;
+    if (index > indexPeak) {
+      indexPeak = index;
       peak = p.value;
       peakDate = d;
     }
-    const dd = peak > 0 ? ((p.value - peak) / peak) * 100 : 0;
+    const dd = indexPeak > 0 ? ((index - indexPeak) / indexPeak) * 100 : 0;
     series.push({ date: d, value: p.value, peak, drawdownPct: dd });
     if (dd < maxDd) {
       maxDd = dd;

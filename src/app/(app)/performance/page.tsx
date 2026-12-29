@@ -47,8 +47,10 @@ interface PerformanceData {
   totalReturn: number;
   /** null while the period is too short to annualise */
   annualizedReturn: number | null;
-  benchmarkReturn: number;
-  alpha: number;
+  /** S&P 500 (SPY) price return in the base currency; null without an exchange rate or a value history. */
+  benchmarkReturn: number | null;
+  /** The portfolio's return minus that: plain excess return. */
+  alpha: number | null;
   maxDrawdown: number;
   maxDrawdownDate: string | null;
   /** null while there are too few daily returns in the period */
@@ -58,7 +60,7 @@ interface PerformanceData {
     date: string;
     portfolioValue: number;
     portfolioCumReturn: number;
-    benchmarkCumReturn: number;
+    benchmarkCumReturn: number | null;
   }>;
   drawdownHistory: Array<{
     date: string;
@@ -414,7 +416,7 @@ export default function PerformancePage() {
                       fontSize: "0.8125rem",
                     }}
                   >
-                    vs S&amp;P 500
+                    vs S&amp;P 500 (SPY)
                   </Typography>
                   <Typography
                     variant="h5"
@@ -430,7 +432,7 @@ export default function PerformancePage() {
                     variant="caption"
                     sx={{ color: themeColors.textMuted }}
                   >
-                    Alpha
+                    Excess return: SPY price only, in {data.valueCurrency ?? "your currency"}
                   </Typography>
                 </CardContent>
               </Card>
@@ -530,7 +532,7 @@ export default function PerformancePage() {
                 >
                   <ShowChart sx={{ color: themeColors.gold }} />
                   <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                    Performance vs S&amp;P 500
+                    Performance vs S&amp;P 500 (SPY)
                   </Typography>
                 </Box>
                 <Box
@@ -570,7 +572,7 @@ export default function PerformancePage() {
                       variant="caption"
                       sx={{ color: themeColors.textSecondary }}
                     >
-                      S&amp;P 500
+                      S&amp;P 500 (SPY)
                     </Typography>
                   </Box>
                 </Box>
@@ -603,7 +605,7 @@ export default function PerformancePage() {
                       }}
                       formatter={(value, name) => [
                         `${Number(value ?? 0).toFixed(2)}%`,
-                        name === "portfolioCumReturn" ? "Portfolio" : "S&P 500",
+                        name === "portfolioCumReturn" ? "Portfolio" : "S&P 500 (SPY)",
                       ]}
                       labelFormatter={(label) => label}
                     />

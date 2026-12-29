@@ -6,6 +6,7 @@ import {
   twr,
   xirr,
   xnpv,
+  withFlows,
 } from "@/lib/services/returns";
 
 // Money-weighted (XIRR), time-weighted (chain-linked) and drawdown maths.
@@ -225,5 +226,26 @@ describe("drawdownSeries", () => {
     expect(r.series).toEqual([]);
     expect(r.max).toEqual({ drawdownPct: 0, peakDate: null, troughDate: null });
     expect(r.start).toBeNull();
+  });
+});
+
+describe("flows between snapshots", () => {
+  it("a deposit on a day without a snapshot is not read as a return", () => {
+    const points = withFlows(
+      [{ date: "2031-03-03", value: 10_000 }, { date: "2031-03-05", value: 15_000 }],
+      [{ date: "2031-03-03", amount: 10_000 }, { date: "2031-03-04", amount: 5_000 }],
+    );
+    expect(points.map((p) => p.cashFlow)).toEqual([0, 5_000]);
+    expect(twr(points).totalPct).toBe(0);
+  });
+
+  it("taking money out is not a drawdown, and a real fall still shows", () => {
+    const d = drawdownSeries([
+      { date: "2031-03-03", value: 10_000 },
+      { date: "2031-03-04", value: 5_000, cashFlow: -5_000 },
+      { date: "2031-03-05", value: 4_500 },
+    ]);
+    expect(d.series.map((p) => Math.round(p.drawdownPct))).toEqual([0, 0, -10]);
+    expect(d.max.drawdownPct).toBeCloseTo(-10, 10);
   });
 });
